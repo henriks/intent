@@ -17,6 +17,12 @@ import (
 // SavedMsg is sent when an artifact has been saved.
 type SavedMsg struct{ ID string }
 
+// SaveErrorMsg is sent when saving an artifact fails.
+type SaveErrorMsg struct{ Err error }
+
+// NoArtifactMsg is sent when an action is attempted with no artifact selected.
+type NoArtifactMsg struct{}
+
 // EditMode tracks the detail panel's state.
 type EditMode int
 
@@ -59,6 +65,13 @@ func (m *Model) SetArtifact(art *model.Artifact) {
 	m.viewport.GotoTop()
 }
 
+// ClearArtifact resets the detail panel to show no artifact (#11).
+func (m *Model) ClearArtifact() {
+	m.artifact = nil
+	m.mode = ModeView
+	m.viewport.SetContent("")
+}
+
 func (m *Model) SetSize(w, h int) {
 	m.width = w
 	m.height = h
@@ -97,22 +110,24 @@ func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("e"))):
-			if m.artifact != nil {
-				m.form, m.formResult = BuildMetadataForm(m.artifact, m.repo)
-				m.mode = ModeEditMeta
-				return m, m.form.Init()
+			if m.artifact == nil {
+				return m, func() tea.Msg { return NoArtifactMsg{} }
 			}
+			m.form, m.formResult = BuildMetadataForm(m.artifact, m.repo)
+			m.mode = ModeEditMeta
+			return m, m.form.Init()
 		case key.Matches(msg, key.NewBinding(key.WithKeys("b"))):
-			if m.artifact != nil {
-				ta := textarea.New()
-				ta.SetValue(m.artifact.Body)
-				ta.SetWidth(m.width)
-				ta.SetHeight(m.height - 2)
-				ta.Focus()
-				m.bodyEditor = ta
-				m.mode = ModeEditBody
-				return m, ta.Focus()
+			if m.artifact == nil {
+				return m, func() tea.Msg { return NoArtifactMsg{} }
 			}
+			ta := textarea.New()
+			ta.SetValue(m.artifact.Body)
+			ta.SetWidth(m.width)
+			ta.SetHeight(m.height - 2)
+			ta.Focus()
+			m.bodyEditor = ta
+			m.mode = ModeEditBody
+			return m, ta.Focus()
 		}
 	}
 
@@ -139,9 +154,12 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 	// Check if form is completed.
 	if m.form.State == huh.StateCompleted {
 		if ApplyFormResult(m.artifact, m.formResult, m.repo) {
-			if err := m.repo.WriteArtifact(m.artifact); err == nil {
-				m.repo.Reload()
+			if err := m.repo.WriteArtifact(m.artifact); err != nil {
+				m.mode = ModeView
+				m.viewport.SetContent(m.renderArtifact())
+				return m, func() tea.Msg { return SaveErrorMsg{Err: err} }
 			}
+			m.repo.Reload()
 		}
 		m.mode = ModeView
 		m.viewport.SetContent(m.renderArtifact())
@@ -161,9 +179,12 @@ func (m Model) updateEditBody(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
 			m.artifact.Body = m.bodyEditor.Value()
-			if err := m.repo.WriteArtifact(m.artifact); err == nil {
-				m.repo.Reload()
+			if err := m.repo.WriteArtifact(m.artifact); err != nil {
+				m.mode = ModeView
+				m.viewport.SetContent(m.renderArtifact())
+				return m, func() tea.Msg { return SaveErrorMsg{Err: err} }
 			}
+			m.repo.Reload()
 			m.mode = ModeView
 			m.viewport.SetContent(m.renderArtifact())
 			return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }

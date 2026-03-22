@@ -31,6 +31,7 @@ const (
 	stepTitle
 	stepID
 	stepFeature
+	stepDetails
 	stepConfirm
 )
 
@@ -64,6 +65,11 @@ type NewArtifactModel struct {
 	errMsg        string
 	width         int
 	height        int
+
+	// Type-specific detail fields collected after basic info.
+	detailInputs  []textinput.Model
+	detailLabels  []string
+	detailCursor  int
 }
 
 // NewArtifactDialog creates the new-artifact dialog.
@@ -150,6 +156,8 @@ func (m NewArtifactModel) Update(msg tea.Msg) (NewArtifactModel, tea.Cmd) {
 			return m.updateIDStep(msg)
 		case stepFeature:
 			return m.updateFeatureStep(msg)
+		case stepDetails:
+			return m.updateDetailsStep(msg)
 		case stepConfirm:
 			return m.updateConfirmStep(msg)
 		}
@@ -176,6 +184,13 @@ func (m NewArtifactModel) updateTypeStep(msg tea.KeyMsg) (NewArtifactModel, tea.
 }
 
 func (m NewArtifactModel) updateTitleStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	// #5: Go back to type selection.
+	if key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))) {
+		m.titleInput.Blur()
+		m.errMsg = ""
+		m.step = stepType
+		return m, nil
+	}
 	if key.Matches(msg, key.NewBinding(key.WithKeys("enter"))) {
 		if strings.TrimSpace(m.titleInput.Value()) == "" {
 			m.errMsg = "Title is required"
@@ -197,6 +212,14 @@ func (m NewArtifactModel) updateTitleStep(msg tea.KeyMsg) (NewArtifactModel, tea
 }
 
 func (m NewArtifactModel) updateIDStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	// #5: Go back to title.
+	if key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))) {
+		m.idInput.Blur()
+		m.errMsg = ""
+		m.step = stepTitle
+		m.titleInput.Focus()
+		return m, m.titleInput.Cursor.BlinkCmd()
+	}
 	if key.Matches(msg, key.NewBinding(key.WithKeys("enter"))) {
 		id := strings.TrimSpace(m.idInput.Value())
 		if id == "" {
@@ -214,7 +237,12 @@ func (m NewArtifactModel) updateIDStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cm
 		if info.NeedFeature {
 			m.step = stepFeature
 		} else {
-			m.step = stepConfirm
+			m.initDetailInputs()
+			m.step = stepDetails
+			if len(m.detailInputs) > 0 {
+				m.detailInputs[0].Focus()
+				return m, m.detailInputs[0].Cursor.BlinkCmd()
+			}
 		}
 		return m, nil
 	}
@@ -226,6 +254,12 @@ func (m NewArtifactModel) updateIDStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cm
 
 func (m NewArtifactModel) updateFeatureStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
 	switch {
+	case key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))):
+		// #5: Go back to ID.
+		m.errMsg = ""
+		m.step = stepID
+		m.idInput.Focus()
+		return m, m.idInput.Cursor.BlinkCmd()
 	case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
 		if m.featureCursor > 0 {
 			m.featureCursor--
@@ -242,13 +276,27 @@ func (m NewArtifactModel) updateFeatureStep(msg tea.KeyMsg) (NewArtifactModel, t
 			return m, nil
 		}
 		m.errMsg = ""
-		m.step = stepConfirm
+		m.initDetailInputs()
+		m.step = stepDetails
+		if len(m.detailInputs) > 0 {
+			m.detailInputs[0].Focus()
+			return m, m.detailInputs[0].Cursor.BlinkCmd()
+		}
 	}
 	return m, nil
 }
 
 func (m NewArtifactModel) updateConfirmStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
 	switch {
+	case key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))):
+		m.step = stepDetails
+		if len(m.detailInputs) > 0 {
+			idx := len(m.detailInputs) - 1
+			m.detailCursor = idx
+			m.detailInputs[idx].Focus()
+			return m, m.detailInputs[idx].Cursor.BlinkCmd()
+		}
+		return m, nil
 	case key.Matches(msg, key.NewBinding(key.WithKeys("enter", "y"))):
 		id, err := m.createArtifact()
 		if err != nil {
@@ -260,6 +308,90 @@ func (m NewArtifactModel) updateConfirmStep(msg tea.KeyMsg) (NewArtifactModel, t
 		return m, func() tea.Msg { return CancelMsg{} }
 	}
 	return m, nil
+}
+
+// initDetailInputs sets up the type-specific detail fields.
+func (m *NewArtifactModel) initDetailInputs() {
+	info := typeInfos[m.typeCursor]
+	m.detailInputs = nil
+	m.detailLabels = nil
+	m.detailCursor = 0
+
+	makeInput := func(placeholder string, charLimit int) textinput.Model {
+		ti := textinput.New()
+		ti.Placeholder = placeholder
+		ti.CharLimit = charLimit
+		ti.Width = 50
+		return ti
+	}
+
+	switch info.Type {
+	case model.TypeFeature:
+		m.detailLabels = append(m.detailLabels, "Outcome (what success looks like)")
+		m.detailInputs = append(m.detailInputs, makeInput("e.g. Users can retry failed checkouts", 200))
+	case model.TypeConcept:
+		m.detailLabels = append(m.detailLabels, "Definition")
+		m.detailInputs = append(m.detailInputs, makeInput("Short definition of this concept", 200))
+	case model.TypeScenario:
+		m.detailLabels = append(m.detailLabels, "Given (precondition)")
+		m.detailInputs = append(m.detailInputs, makeInput("e.g. a user with items in cart", 200))
+		m.detailLabels = append(m.detailLabels, "When (action)")
+		m.detailInputs = append(m.detailInputs, makeInput("e.g. checkout payment fails", 200))
+		m.detailLabels = append(m.detailLabels, "Then (expected result)")
+		m.detailInputs = append(m.detailInputs, makeInput("e.g. retry option is shown", 200))
+	case model.TypeNote:
+		m.detailLabels = append(m.detailLabels, "Decision")
+		m.detailInputs = append(m.detailInputs, makeInput("What was decided?", 200))
+	case model.TypeInvariant:
+		m.detailLabels = append(m.detailLabels, "Statement (the rule)")
+		m.detailInputs = append(m.detailInputs, makeInput("e.g. All API responses must include a request ID", 200))
+	}
+}
+
+func (m NewArtifactModel) updateDetailsStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	if len(m.detailInputs) == 0 {
+		m.step = stepConfirm
+		return m, nil
+	}
+
+	if key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))) {
+		m.detailInputs[m.detailCursor].Blur()
+		if m.detailCursor > 0 {
+			m.detailCursor--
+			m.detailInputs[m.detailCursor].Focus()
+			return m, m.detailInputs[m.detailCursor].Cursor.BlinkCmd()
+		}
+		// Go back to feature step or ID step.
+		m.errMsg = ""
+		info := typeInfos[m.typeCursor]
+		if info.NeedFeature {
+			m.step = stepFeature
+		} else {
+			m.step = stepID
+			m.idInput.Focus()
+			return m, m.idInput.Cursor.BlinkCmd()
+		}
+		return m, nil
+	}
+
+	if key.Matches(msg, key.NewBinding(key.WithKeys("enter"))) {
+		// Move to next detail field or to confirm.
+		if m.detailCursor < len(m.detailInputs)-1 {
+			m.detailInputs[m.detailCursor].Blur()
+			m.detailCursor++
+			m.detailInputs[m.detailCursor].Focus()
+			return m, m.detailInputs[m.detailCursor].Cursor.BlinkCmd()
+		}
+		// All detail fields done — move to confirm.
+		m.detailInputs[m.detailCursor].Blur()
+		m.errMsg = ""
+		m.step = stepConfirm
+		return m, nil
+	}
+
+	var cmd tea.Cmd
+	m.detailInputs[m.detailCursor], cmd = m.detailInputs[m.detailCursor].Update(msg)
+	return m, cmd
 }
 
 func (m NewArtifactModel) View() string {
@@ -286,7 +418,7 @@ func (m NewArtifactModel) View() string {
 		if m.errMsg != "" {
 			b.WriteString(m.renderError() + "\n")
 		}
-		b.WriteString("\n" + m.renderHint("Enter to continue"))
+		b.WriteString("\n" + m.renderHint("Enter to continue  S-Tab to go back"))
 	case stepID:
 		m.viewBreadcrumb(&b)
 		b.WriteString(m.renderLabel("ID") + "\n")
@@ -294,7 +426,7 @@ func (m NewArtifactModel) View() string {
 		if m.errMsg != "" {
 			b.WriteString(m.renderError() + "\n")
 		}
-		b.WriteString("\n" + m.renderHint("Enter to continue"))
+		b.WriteString("\n" + m.renderHint("Enter to continue  S-Tab to go back"))
 	case stepFeature:
 		m.viewBreadcrumb(&b)
 		b.WriteString(m.renderLabel("Parent Feature") + "\n\n")
@@ -312,12 +444,32 @@ func (m NewArtifactModel) View() string {
 		if m.errMsg != "" {
 			b.WriteString(m.renderError() + "\n")
 		}
-		b.WriteString("\n" + m.renderHint("Enter to select"))
+		b.WriteString("\n" + m.renderHint("Enter to select  S-Tab to go back"))
+	case stepDetails:
+		m.viewBreadcrumb(&b)
+		for i, label := range m.detailLabels {
+			if i == m.detailCursor {
+				b.WriteString(m.renderLabel(label) + "\n")
+				b.WriteString("  " + m.detailInputs[i].View() + "\n\n")
+			} else {
+				val := m.detailInputs[i].Value()
+				if val == "" {
+					val = "(not set)"
+				}
+				dimLabel := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(label + ":")
+				dimVal := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(" " + val)
+				b.WriteString("  " + dimLabel + dimVal + "\n")
+			}
+		}
+		if m.errMsg != "" {
+			b.WriteString(m.renderError() + "\n")
+		}
+		b.WriteString("\n" + m.renderHint("Enter to continue  S-Tab to go back"))
 	case stepConfirm:
 		m.viewBreadcrumb(&b)
 		b.WriteString("\n")
 		m.viewSummary(&b)
-		b.WriteString("\n" + m.renderHint("Enter/y to create, n to cancel"))
+		b.WriteString("\n" + m.renderHint("Enter/y to create  n to cancel  S-Tab to go back"))
 	}
 
 	return b.String()
@@ -380,6 +532,18 @@ func (m NewArtifactModel) viewSummary(b *strings.Builder) {
 	if info.NeedFeature {
 		featureName := m.featureNames[m.featureCursor]
 		b.WriteString("  " + labelStyle.Render("Feature:") + valStyle.Render(featureName) + "\n")
+	}
+	for i, label := range m.detailLabels {
+		val := m.detailInputs[i].Value()
+		if val == "" {
+			val = "(empty)"
+		}
+		// Use a short label for the summary.
+		shortLabel := label
+		if idx := strings.Index(label, " ("); idx > 0 {
+			shortLabel = label[:idx]
+		}
+		b.WriteString("  " + labelStyle.Render(shortLabel+":") + valStyle.Render(val) + "\n")
 	}
 }
 
@@ -449,19 +613,19 @@ func (m *NewArtifactModel) createArtifact() (string, error) {
 
 	switch artType {
 	case model.TypeFeature:
-		addScalarField(mapping, "outcome", "")
+		addScalarField(mapping, "outcome", m.detailValue(0))
 	case model.TypeConcept:
-		addScalarField(mapping, "definition", "")
+		addScalarField(mapping, "definition", m.detailValue(0))
 	case model.TypeScenario:
 		addScalarField(mapping, "feature", featureID)
-		addEmptyList(mapping, "given")
-		addEmptyList(mapping, "when")
-		addEmptyList(mapping, "then")
+		addStringList(mapping, "given", m.detailValue(0))
+		addStringList(mapping, "when", m.detailValue(1))
+		addStringList(mapping, "then", m.detailValue(2))
 	case model.TypeNote:
 		addScalarField(mapping, "feature", featureID)
-		addScalarField(mapping, "decision", "")
+		addScalarField(mapping, "decision", m.detailValue(0))
 	case model.TypeInvariant:
-		addScalarField(mapping, "statement", "")
+		addScalarField(mapping, "statement", m.detailValue(0))
 	}
 
 	art := &model.Artifact{
@@ -522,6 +686,14 @@ func (m *NewArtifactModel) createArtifact() (string, error) {
 	return id, nil
 }
 
+// detailValue returns the trimmed value of the i-th detail input, or empty string.
+func (m *NewArtifactModel) detailValue(i int) string {
+	if i < len(m.detailInputs) {
+		return strings.TrimSpace(m.detailInputs[i].Value())
+	}
+	return ""
+}
+
 func addScalarField(mapping *yaml.Node, k, value string) {
 	mapping.Content = append(mapping.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Value: k, Tag: "!!str"},
@@ -529,10 +701,16 @@ func addScalarField(mapping *yaml.Node, k, value string) {
 	)
 }
 
-func addEmptyList(mapping *yaml.Node, k string) {
+// addStringList adds a YAML sequence field. If value is non-empty, creates a 1-item list.
+func addStringList(mapping *yaml.Node, k, value string) {
+	seqNode := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	if value != "" {
+		seqNode.Content = append(seqNode.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Value: value, Tag: "!!str"})
+	}
 	mapping.Content = append(mapping.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Value: k, Tag: "!!str"},
-		&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"},
+		seqNode,
 	)
 }
 

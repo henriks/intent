@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/charmbracelet/lipgloss"
+	tuistyles "github.com/hsaksela/intent/tui/styles"
 )
 
 // Model is the bottom status bar.
@@ -12,57 +13,65 @@ type Model struct {
 	Mode       string
 	ArtifactID string
 	Message    string
+	Hints      string // #8: dynamic hint text based on mode
 }
 
 func New(width int) Model {
 	return Model{
 		Width: width,
 		Mode:  "BROWSE",
+		Hints: "tab:pane  /:search  e:edit  ?:help  q:quit",
 	}
 }
 
 func (m Model) View() string {
 	style := lipgloss.NewStyle().
-		Background(lipgloss.Color("#333333")).
-		Foreground(lipgloss.Color("#DCDCDC")).
+		Background(tuistyles.ColorMuted).
+		Foreground(tuistyles.ColorBright).
 		Width(m.Width)
 
 	modeStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("#5B9BD5")).
+		Background(tuistyles.ColorFeature).
 		Foreground(lipgloss.Color("#000000")).
 		Padding(0, 1).
 		Bold(true)
 
+	barBg := tuistyles.ColorMuted
+
 	left := modeStyle.Render(m.Mode)
 	if m.ArtifactID != "" {
 		left += " " + lipgloss.NewStyle().
-			Background(lipgloss.Color("#333333")).
-			Foreground(lipgloss.Color("#DCDCDC")).
+			Background(barBg).
+			Foreground(tuistyles.ColorBright).
 			Render(m.ArtifactID)
 	}
 
+	hints := m.Hints
+	if hints == "" {
+		hints = "tab:pane  /:search  e:edit  ?:help  q:quit"
+	}
 	right := lipgloss.NewStyle().
-		Background(lipgloss.Color("#333333")).
-		Foreground(lipgloss.Color("#6C6C6C")).
-		Render("tab:pane  /:search  e:edit  ?:help  q:quit")
+		Background(barBg).
+		Foreground(tuistyles.ColorBright).
+		Render(hints)
 
 	gap := m.Width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 0 {
 		gap = 0
 	}
 	mid := lipgloss.NewStyle().
-		Background(lipgloss.Color("#333333")).
+		Background(barBg).
 		Render(fmt.Sprintf("%*s", gap, ""))
 
 	if m.Message != "" {
 		mid = lipgloss.NewStyle().
-			Background(lipgloss.Color("#333333")).
-			Foreground(lipgloss.Color("#FFC000")).
+			Background(barBg).
+			Foreground(tuistyles.ColorScenario).
 			Render("  " + m.Message)
 		gap2 := m.Width - lipgloss.Width(left) - lipgloss.Width(mid) - lipgloss.Width(right)
 		if gap2 > 0 {
 			mid += lipgloss.NewStyle().
-				Background(lipgloss.Color("#333333")).
+				Background(barBg).
 				Render(fmt.Sprintf("%*s", gap2, ""))
 		}
 	}

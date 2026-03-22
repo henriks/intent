@@ -67,7 +67,7 @@ func TestSplitFrontMatter(t *testing.T) {
 }
 
 func TestParseFile_Feature(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -90,7 +90,7 @@ func TestParseFile_Feature(t *testing.T) {
 }
 
 func TestParseFile_Scenario(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md")
 	art, err := ParseFile(content, "SCN-retry-after-timeout.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -112,7 +112,7 @@ func TestParseFile_Scenario(t *testing.T) {
 }
 
 func TestParseFile_Concept(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/concepts/CON-payment-attempt.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/concepts/CON-payment-attempt.md")
 	art, err := ParseFile(content, "CON-payment-attempt.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -128,7 +128,7 @@ func TestParseFile_Concept(t *testing.T) {
 }
 
 func TestParseFile_Note(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md")
 	art, err := ParseFile(content, "NOTE-checkout-retry-ledger-choice.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -144,7 +144,7 @@ func TestParseFile_Note(t *testing.T) {
 }
 
 func TestParseFile_Invariant(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/invariants/INV-payment-atomicity.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/invariants/INV-payment-atomicity.md")
 	art, err := ParseFile(content, "INV-payment-atomicity.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -161,11 +161,11 @@ func TestParseFile_Invariant(t *testing.T) {
 
 func TestRoundTrip(t *testing.T) {
 	files := []string{
-		"../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md",
-		"../testdata/valid_repo/intent/concepts/CON-payment-attempt.md",
-		"../testdata/valid_repo/intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
-		"../testdata/valid_repo/intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md",
-		"../testdata/valid_repo/intent/invariants/INV-payment-atomicity.md",
+		"../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md",
+		"../testdata/valid_repo/.intent/concepts/CON-payment-attempt.md",
+		"../testdata/valid_repo/.intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
+		"../testdata/valid_repo/.intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md",
+		"../testdata/valid_repo/.intent/invariants/INV-payment-atomicity.md",
 	}
 
 	for _, path := range files {
@@ -202,7 +202,7 @@ func TestRoundTrip(t *testing.T) {
 }
 
 func TestSetField(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -221,7 +221,7 @@ func TestSetField(t *testing.T) {
 }
 
 func TestAddRemoveItem(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -241,7 +241,7 @@ func TestAddRemoveItem(t *testing.T) {
 }
 
 func TestRenameReference(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)

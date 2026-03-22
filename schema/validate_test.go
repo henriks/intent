@@ -9,7 +9,7 @@ import (
 )
 
 func TestValidate_ValidFeature(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/feature.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := parser.ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -25,7 +25,7 @@ func TestValidate_ValidFeature(t *testing.T) {
 }
 
 func TestValidate_ValidScenario(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md")
 	art, err := parser.ParseFile(content, "SCN-retry-after-timeout.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -41,7 +41,7 @@ func TestValidate_ValidScenario(t *testing.T) {
 }
 
 func TestValidate_ValidConcept(t *testing.T) {
-	content := readTestFile(t, "../testdata/valid_repo/intent/concepts/CON-payment-attempt.md")
+	content := readTestFile(t, "../testdata/valid_repo/.intent/concepts/CON-payment-attempt.md")
 	art, err := parser.ParseFile(content, "CON-payment-attempt.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)
@@ -58,7 +58,7 @@ func TestValidate_ValidConcept(t *testing.T) {
 
 func TestValidate_MissingRequiredField(t *testing.T) {
 	// Feature missing 'outcome' field.
-	content := readTestFile(t, "../testdata/invalid_repo/intent/features/FEAT-broken/feature.md")
+	content := readTestFile(t, "../testdata/invalid_repo/.intent/features/FEAT-broken/feature.md")
 	art, err := parser.ParseFile(content, "feature.md")
 	if err != nil {
 		t.Fatalf("ParseFile: %v", err)

@@ -8,7 +8,7 @@ import (
 )
 
 func TestValidate_ValidRepo(t *testing.T) {
-	r, err := repo.Open("../testdata/valid_repo/intent")
+	r, err := repo.Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -23,7 +23,7 @@ func TestValidate_ValidRepo(t *testing.T) {
 }
 
 func TestValidate_InvalidRepo(t *testing.T) {
-	r, err := repo.Open("../testdata/invalid_repo/intent")
+	r, err := repo.Open("../testdata/invalid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestValidate_InvalidRepo(t *testing.T) {
 }
 
 func TestValidate_ArtifactNeighborhood(t *testing.T) {
-	r, err := repo.Open("../testdata/valid_repo/intent")
+	r, err := repo.Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

@@ -20,6 +20,7 @@ type TreeNode struct {
 	Expanded   bool
 	Depth      int
 	IsDir      bool
+	Orphaned   bool // #16: .md file that failed to parse as an artifact
 }
 
 // BuildTree creates a tree from the repository's filesystem layout.
@@ -70,6 +71,8 @@ func buildSubtree(parent *TreeNode, dir string, depth int, r *repo.Repository) {
 				child.ArtifactID = art.ID
 				child.Type = art.Type
 				child.Label = art.ID
+			} else {
+				child.Orphaned = true // #16: file not parsed as artifact
 			}
 			parent.Children = append(parent.Children, child)
 		}

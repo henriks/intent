@@ -7,7 +7,7 @@ import (
 )
 
 func TestOpen_ValidRepo(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestOpen_ValidRepo(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestSearch(t *testing.T) {
 }
 
 func TestNeighborhood(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestNeighborhood(t *testing.T) {
 }
 
 func TestListByType(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestListByType(t *testing.T) {
 }
 
 func TestRefsFrom(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestRefsFrom(t *testing.T) {
 }
 
 func TestBacklinksTo(t *testing.T) {
-	r, err := Open("../testdata/valid_repo/intent")
+	r, err := Open("../testdata/valid_repo/.intent")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -38,6 +39,12 @@ const (
 	BottomImpact
 )
 
+// clearMessageMsg is a tick-based message to auto-clear the status bar.
+type clearMessageMsg struct{}
+
+const minTerminalWidth = 40
+const minTerminalHeight = 12
+
 // App is the root TUI model.
 type App struct {
 	repo      *repo.Repository
@@ -58,10 +65,11 @@ type App struct {
 	impactPanel impact.Model
 	bottomPanel BottomPanel
 
-	focus  Focus
-	width  int
-	height int
-	ready  bool
+	focus     Focus
+	prevFocus Focus // remembered focus for overlay restore (#10)
+	width     int
+	height    int
+	ready     bool
 }
 
 // NewApp creates the root TUI application model.
@@ -76,9 +84,23 @@ func (a App) Init() tea.Cmd {
 	return nil
 }
 
+// setTransientMessage sets the status bar message and returns a Cmd that will
+// clear it after 4 seconds (#9).
+func (a *App) setTransientMessage(msg string) tea.Cmd {
+	a.statusBar.Message = msg
+	return tea.Tick(4*time.Second, func(time.Time) tea.Msg { return clearMessageMsg{} })
+}
+
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
+
 	// Handle search overlay messages first.
 	switch msg := msg.(type) {
+	case clearMessageMsg:
+		a.statusBar.Message = ""
+		a.updateStatusBarMode()
+		return a, nil
+
 	case search.NavigateMsg:
 		a.searchOpen = false
 		art := a.repo.GetByID(msg.ID)
@@ -89,10 +111,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.focus = FocusDetail
 			a.updateBottomPanelArtifact(art.ID)
 		}
+		a.updateStatusBarMode()
 		return a, nil
 	case search.CloseMsg:
 		a.searchOpen = false
-		a.focus = FocusTree
+		a.focus = a.prevFocus // #10: restore previous focus
+		a.updateStatusBarMode()
 		return a, nil
 
 	case validation.NavigateMsg:
@@ -106,8 +130,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case validation.CloseMsg:
 		a.bottomPanel = BottomNone
-		a.focus = FocusDetail
+		a.focus = a.prevFocus // #10: restore
 		a.relayout()
+		a.updateStatusBarMode()
 		return a, nil
 
 	case refs.NavigateMsg:
@@ -121,8 +146,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case refs.CloseMsg:
 		a.bottomPanel = BottomNone
-		a.focus = FocusDetail
+		a.focus = a.prevFocus // #10: restore
 		a.relayout()
+		a.updateStatusBarMode()
 		return a, nil
 
 	case impact.NavigateMsg:
@@ -136,26 +162,41 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case impact.CloseMsg:
 		a.bottomPanel = BottomNone
-		a.focus = FocusDetail
+		a.focus = a.prevFocus // #10: restore
 		a.relayout()
+		a.updateStatusBarMode()
 		return a, nil
 
 	case dialog.CreatedMsg:
 		a.newDialogOpen = false
 		a.repo.Reload()
 		a.tree.Rebuild(a.repo)
-		a.statusBar.Message = "Created " + msg.ID
+		cmds = append(cmds, a.setTransientMessage("Created "+msg.ID))
 		art := a.repo.GetByID(msg.ID)
 		if art != nil {
 			a.detail.SetArtifact(art)
 			a.statusBar.ArtifactID = art.ID
 			a.focus = FocusDetail
 		}
-		return a, nil
+		a.updateStatusBarMode()
+		return a, tea.Batch(cmds...)
 	case dialog.CancelMsg:
 		a.newDialogOpen = false
-		a.focus = FocusTree
+		a.focus = a.prevFocus // #10: restore
+		a.updateStatusBarMode()
 		return a, nil
+
+	case detail.SaveErrorMsg:
+		// #1: Show save error in status bar.
+		cmds = append(cmds, a.setTransientMessage("Save failed: "+msg.Err.Error()))
+		a.updateStatusBarMode()
+		return a, tea.Batch(cmds...)
+
+	case detail.NoArtifactMsg:
+		// #6: Feedback when no artifact is selected.
+		cmds = append(cmds, a.setTransientMessage("No artifact selected"))
+		a.updateStatusBarMode()
+		return a, tea.Batch(cmds...)
 	}
 
 	// If search overlay is open, it gets all input.
@@ -176,6 +217,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.helpOpen {
 		if _, ok := msg.(tea.KeyMsg); ok {
 			a.helpOpen = false
+			a.updateStatusBarMode()
 			return a, nil
 		}
 	}
@@ -186,6 +228,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.height = msg.Height
 		a.relayout()
 		a.ready = true
+		a.updateStatusBarMode()
 		return a, nil
 
 	case tea.KeyMsg:
@@ -193,6 +236,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.focus == FocusDetail && a.detail.Mode() != detail.ModeView {
 			var cmd tea.Cmd
 			a.detail, cmd = a.detail.Update(msg)
+			a.updateStatusBarMode()
 			return a, cmd
 		}
 
@@ -203,10 +247,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, Keys.Tab):
 			a.cycleFocus(1)
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.ShiftTab):
 			a.cycleFocus(-1)
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.Reload):
@@ -216,65 +262,82 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.bottomPanel == BottomValidation {
 				a.validation.Refresh(a.repo)
 			}
-			a.statusBar.Message = "Repository reloaded"
-			return a, nil
+			cmds = append(cmds, a.setTransientMessage("Repository reloaded"))
+			a.updateStatusBarMode()
+			return a, tea.Batch(cmds...)
 
 		case key.Matches(msg, Keys.Search):
+			a.prevFocus = a.focus // #10: remember
 			detailWidth := a.width - a.treeWidth()
 			mainHeight := a.height - 1
 			a.search = search.New(a.repo, detailWidth-2, mainHeight-2)
 			a.searchOpen = true
 			a.focus = FocusSearch
+			a.updateStatusBarMode()
 			return a, a.search.Init()
 
 		case key.Matches(msg, Keys.Validate):
 			if a.bottomPanel == BottomValidation {
 				a.bottomPanel = BottomNone
-				a.focus = FocusDetail
+				a.focus = a.prevFocus // #10: restore
 			} else {
+				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
 				a.validation = validation.New(a.repo, detailWidth-2, a.bottomHeight()-2)
 				a.bottomPanel = BottomValidation
 				a.focus = FocusBottom
 			}
 			a.relayout()
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.Refs):
 			if a.bottomPanel == BottomRefs {
 				a.bottomPanel = BottomNone
-				a.focus = FocusDetail
+				a.focus = a.prevFocus // #10: restore
 			} else {
+				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
 				a.refsPanel = refs.New(a.repo, a.statusBar.ArtifactID, detailWidth-2, a.bottomHeight()-2)
 				a.bottomPanel = BottomRefs
 				a.focus = FocusBottom
 			}
 			a.relayout()
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.Impact):
 			if a.bottomPanel == BottomImpact {
 				a.bottomPanel = BottomNone
-				a.focus = FocusDetail
+				a.focus = a.prevFocus // #10: restore
 			} else {
+				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
 				a.impactPanel = impact.New(a.repo, a.statusBar.ArtifactID, detailWidth-2, a.bottomHeight()-2)
 				a.bottomPanel = BottomImpact
 				a.focus = FocusBottom
 			}
 			a.relayout()
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.Help):
-			a.helpOpen = !a.helpOpen
+			if a.helpOpen {
+				a.helpOpen = false
+			} else {
+				a.prevFocus = a.focus // #10: remember
+				a.helpOpen = true
+			}
+			a.updateStatusBarMode()
 			return a, nil
 
 		case key.Matches(msg, Keys.New):
+			a.prevFocus = a.focus // #10: remember
 			detailWidth := a.width - a.treeWidth()
 			mainHeight := a.height - 1
 			a.newDialog = dialog.NewArtifactDialog(a.repo, a.statusBar.ArtifactID, detailWidth-2, mainHeight-2)
 			a.newDialogOpen = true
+			a.updateStatusBarMode()
 			return a, a.newDialog.Init()
 		}
 
@@ -288,14 +351,20 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case tree.DirectorySelectedMsg:
+		// #11: Clear detail panel when cursor lands on a directory.
+		a.detail.ClearArtifact()
+		return a, nil
+
 	case detail.SavedMsg:
 		a.tree.Rebuild(a.repo)
-		a.statusBar.Message = "Saved " + msg.ID
+		cmds = append(cmds, a.setTransientMessage("Saved "+msg.ID))
 		if a.bottomPanel == BottomValidation {
 			a.validation.Refresh(a.repo)
 		}
 		a.updateBottomPanelArtifact(msg.ID)
-		return a, nil
+		a.updateStatusBarMode()
+		return a, tea.Batch(cmds...)
 	}
 
 	// Delegate to focused panel.
@@ -324,8 +393,12 @@ func (a App) View() string {
 		return "Loading..."
 	}
 
-	// Update status bar mode.
-	a.updateStatusBarMode()
+	// #15: Guard narrow terminal dimensions.
+	if a.width < minTerminalWidth || a.height < minTerminalHeight {
+		return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center,
+			lipgloss.NewStyle().Foreground(styles.ColorMuted).
+				Render("Terminal too small\nMinimum: 40x12"))
+	}
 
 	treeWidth := a.treeWidth()
 	detailWidth := a.width - treeWidth
@@ -428,12 +501,26 @@ func (a *App) relayout() {
 	detailWidth := a.width - treeWidth
 	mainHeight := a.height - 1
 
+	// #15: Clamp dimensions.
+	if detailWidth < 10 {
+		detailWidth = 10
+	}
+	if mainHeight < 4 {
+		mainHeight = 4
+	}
+
 	treeContentH := mainHeight - 2
 	a.tree.SetSize(treeWidth-2, treeContentH)
 
 	if a.bottomPanel != BottomNone {
 		detailH := a.detailHeight() - 2
 		bottomH := a.bottomHeight() - 2
+		if detailH < 2 {
+			detailH = 2
+		}
+		if bottomH < 2 {
+			bottomH = 2
+		}
 		a.detail.SetSize(detailWidth-2, detailH)
 		switch a.bottomPanel {
 		case BottomValidation:
@@ -476,12 +563,23 @@ func (a App) bottomHeight() int {
 	if h > mainHeight/2 {
 		h = mainHeight / 2
 	}
+	// #15: Clamp.
+	if h > mainHeight-4 {
+		h = mainHeight - 4
+	}
+	if h < 2 {
+		h = 2
+	}
 	return h
 }
 
 func (a App) detailHeight() int {
 	mainHeight := a.height - 1
-	return mainHeight - a.bottomHeight()
+	dh := mainHeight - a.bottomHeight()
+	if dh < 4 {
+		dh = 4
+	}
+	return dh
 }
 
 func (a *App) updateBottomPanelArtifact(id string) {
@@ -493,20 +591,28 @@ func (a *App) updateBottomPanelArtifact(id string) {
 	}
 }
 
+// updateStatusBarMode sets the mode string and hints on the status bar (#20, #8).
+// Called in Update() instead of View() so it mutates the real App, not a copy.
 func (a *App) updateStatusBarMode() {
 	switch {
 	case a.helpOpen:
 		a.statusBar.Mode = "HELP"
+		a.statusBar.Hints = "any key: close"
 	case a.searchOpen:
 		a.statusBar.Mode = "SEARCH"
+		a.statusBar.Hints = "enter:select  esc:close"
 	case a.newDialogOpen:
 		a.statusBar.Mode = "NEW"
-	case a.focus == FocusDetail && a.detail.Mode() == detail.ModeEditMeta:
+		a.statusBar.Hints = "enter:continue  esc:cancel"
+	case a.detail.Mode() == detail.ModeEditMeta:
 		a.statusBar.Mode = "EDIT"
-	case a.focus == FocusDetail && a.detail.Mode() == detail.ModeEditBody:
+		a.statusBar.Hints = "tab:next  esc:cancel"
+	case a.detail.Mode() == detail.ModeEditBody:
 		a.statusBar.Mode = "EDIT BODY"
+		a.statusBar.Hints = "ctrl+s:save  esc:cancel"
 	default:
 		a.statusBar.Mode = "BROWSE"
+		a.statusBar.Hints = "tab:pane  /:search  e:edit  ?:help  q:quit"
 	}
 }
 

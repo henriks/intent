@@ -17,6 +17,7 @@ type FormResult struct {
 }
 
 // BuildMetadataForm constructs a huh.Form for editing an artifact's metadata.
+// Fields are organized into semantic groups: identity, content, relationships, metadata.
 func BuildMetadataForm(art *model.Artifact, r *repo.Repository) (*huh.Form, *FormResult) {
 	result := &FormResult{
 		Fields: make(map[string]*string),
@@ -24,71 +25,151 @@ func BuildMetadataForm(art *model.Artifact, r *repo.Repository) (*huh.Form, *For
 	}
 
 	fields := schema.ForType(art.Type)
-	var formFields []huh.Field
+
+	// Categorize fields for semantic grouping.
+	var identityFields []huh.Field  // title, status, created, updated
+	var contentFields []huh.Field   // outcome, definition, statement, decision, given/when/then, in_scope, etc.
+	var refFields []huh.Field       // IDRef and IDRefList fields
+	var metadataFields []huh.Field  // tags, owners, aliases
 
 	for _, fd := range fields {
-		// Skip 'id' and 'type' — these should not be casually edited.
 		if fd.Name == "id" || fd.Name == "type" {
 			continue
 		}
 
-		switch fd.Type {
-		case schema.Enum:
-			currentVal := art.GetString(fd.Name)
-			valPtr := new(string)
-			*valPtr = currentVal
-			result.Fields[fd.Name] = valPtr
-			options := make([]huh.Option[string], 0, len(fd.AllowedEnumValues))
-			for _, v := range fd.AllowedEnumValues {
-				options = append(options, huh.NewOption(v, v))
-			}
-			formFields = append(formFields, huh.NewSelect[string]().
-				Title(fd.Name).
-				Options(options...).
-				Value(valPtr))
+		field := buildFormField(fd, art, r, result)
+		if field == nil {
+			continue
+		}
 
-		case schema.Scalar, schema.IDRef:
-			currentVal := art.GetString(fd.Name)
-			valPtr := new(string)
-			*valPtr = currentVal
-			result.Fields[fd.Name] = valPtr
-
-			// Use Text for longer fields, Input for short ones.
-			if isLongField(fd.Name) {
-				formFields = append(formFields, huh.NewText().
-					Title(fd.Name).
-					Value(valPtr).
-					CharLimit(0))
-			} else {
-				formFields = append(formFields, huh.NewInput().
-					Title(fd.Name).
-					Value(valPtr))
-			}
-
-		case schema.StringList, schema.IDRefList:
-			currentList := art.GetStringList(fd.Name)
-			valPtr := new(string)
-			*valPtr = strings.Join(currentList, "\n")
-			result.Lists[fd.Name] = valPtr
-			formFields = append(formFields, huh.NewText().
-				Title(fd.Name+" (one per line)").
-				Value(valPtr).
-				CharLimit(0))
+		switch {
+		case isIdentityField(fd.Name):
+			identityFields = append(identityFields, field)
+		case fd.Type == schema.IDRef || fd.Type == schema.IDRefList:
+			refFields = append(refFields, field)
+		case isMetadataField(fd.Name):
+			metadataFields = append(metadataFields, field)
+		default:
+			contentFields = append(contentFields, field)
 		}
 	}
 
-	// Split into groups of ~4 fields for usability.
 	var groups []*huh.Group
-	for i := 0; i < len(formFields); i += 4 {
-		end := i + 4
-		if end > len(formFields) {
-			end = len(formFields)
-		}
-		groups = append(groups, huh.NewGroup(formFields[i:end]...))
+
+	// Group 1: Identity (title, status, dates) — short fields users adjust often.
+	if len(identityFields) > 0 {
+		groups = append(groups, huh.NewGroup(identityFields...))
 	}
 
-	form := huh.NewForm(groups...).WithShowHelp(true).WithShowErrors(true)
+	// Group 2: Content fields (outcome, definition, scoped lists, etc.)
+	if len(contentFields) > 0 {
+		groups = append(groups, huh.NewGroup(contentFields...))
+	}
+
+	// Group 3: References
+	if len(refFields) > 0 {
+		groups = append(groups, huh.NewGroup(refFields...))
+	}
+
+	// Group 4: Tags, owners, aliases
+	if len(metadataFields) > 0 {
+		groups = append(groups, huh.NewGroup(metadataFields...))
+	}
+
+	form := huh.NewForm(groups...).
+		WithLayout(huh.LayoutStack).
+		WithShowHelp(true).
+		WithShowErrors(true)
 	return form, result
+}
+
+// buildFormField creates a huh.Field for the given schema field definition.
+func buildFormField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, result *FormResult) huh.Field {
+	switch fd.Type {
+	case schema.Enum:
+		currentVal := art.GetString(fd.Name)
+		valPtr := new(string)
+		*valPtr = currentVal
+		result.Fields[fd.Name] = valPtr
+		options := make([]huh.Option[string], 0, len(fd.AllowedEnumValues))
+		for _, v := range fd.AllowedEnumValues {
+			options = append(options, huh.NewOption(v, v))
+		}
+		return huh.NewSelect[string]().
+			Title(fd.Name).
+			Options(options...).
+			Value(valPtr)
+
+	case schema.Scalar:
+		currentVal := art.GetString(fd.Name)
+		valPtr := new(string)
+		*valPtr = currentVal
+		result.Fields[fd.Name] = valPtr
+
+		if isLongField(fd.Name) {
+			return huh.NewText().
+				Title(fd.Name).
+				Value(valPtr).
+				CharLimit(0)
+		}
+		return huh.NewInput().
+			Title(fd.Name).
+			Value(valPtr)
+
+	case schema.IDRef:
+		currentVal := art.GetString(fd.Name)
+		valPtr := new(string)
+		*valPtr = currentVal
+		result.Fields[fd.Name] = valPtr
+
+		desc := refHint(r, fd)
+		return huh.NewInput().
+			Title(fd.Name).
+			Description(desc).
+			Value(valPtr)
+
+	case schema.IDRefList:
+		currentList := art.GetStringList(fd.Name)
+		valPtr := new(string)
+		*valPtr = strings.Join(currentList, "\n")
+		result.Lists[fd.Name] = valPtr
+
+		desc := refHint(r, fd)
+		return huh.NewText().
+			Title(fd.Name+" (one per line)").
+			Description(desc).
+			Value(valPtr).
+			CharLimit(0)
+
+	case schema.StringList:
+		currentList := art.GetStringList(fd.Name)
+		valPtr := new(string)
+		*valPtr = strings.Join(currentList, "\n")
+		result.Lists[fd.Name] = valPtr
+		return huh.NewText().
+			Title(fd.Name+" (one per line)").
+			Value(valPtr).
+			CharLimit(0)
+	}
+	return nil
+}
+
+// isIdentityField returns true for short header fields shown in the identity group.
+func isIdentityField(name string) bool {
+	switch name {
+	case "title", "status", "created", "updated":
+		return true
+	}
+	return false
+}
+
+// isMetadataField returns true for auxiliary list fields like tags and owners.
+func isMetadataField(name string) bool {
+	switch name {
+	case "tags", "owners", "aliases":
+		return true
+	}
+	return false
 }
 
 // ApplyFormResult applies the form values back to the artifact.
@@ -125,6 +206,36 @@ func isLongField(name string) bool {
 		return true
 	}
 	return false
+}
+
+// refHint builds a description string listing available artifact IDs
+// for a reference field (#7).
+func refHint(r *repo.Repository, fd schema.FieldDef) string {
+	if len(fd.AllowedTargetTypes) == 0 {
+		return ""
+	}
+	var ids []string
+	for _, t := range fd.AllowedTargetTypes {
+		for _, art := range r.ListByType(t) {
+			ids = append(ids, art.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return "(no matching artifacts)"
+	}
+	const maxShow = 8
+	hint := "Available: " + strings.Join(ids[:min(len(ids), maxShow)], ", ")
+	if len(ids) > maxShow {
+		hint += "..."
+	}
+	return hint
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func splitLines(text string) []string {

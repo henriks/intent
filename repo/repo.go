@@ -50,12 +50,12 @@ func (r *Repository) Reload() error {
 	return nil
 }
 
-// FindRoot searches from startDir upward for a directory named "intent"
-// that contains artifact files. Returns the path to the intent/ directory.
+// FindRoot searches from startDir upward for a directory named ".intent"
+// that contains artifact files. Returns the path to the .intent/ directory.
 func FindRoot(startDir string) (string, error) {
 	dir := startDir
 	for {
-		candidate := filepath.Join(dir, "intent")
+		candidate := filepath.Join(dir, ".intent")
 		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
 			return candidate, nil
 		}
@@ -66,19 +66,19 @@ func FindRoot(startDir string) (string, error) {
 		}
 		dir = parent
 	}
-	return "", fmt.Errorf("no intent/ directory found from %s", startDir)
+	return "", fmt.Errorf("no .intent/ directory found from %s", startDir)
 }
 
-// EnsureRoot is like FindRoot but creates the intent/ directory in startDir
+// EnsureRoot is like FindRoot but creates the .intent/ directory in startDir
 // if one isn't found in any ancestor.
 func EnsureRoot(startDir string) (string, error) {
 	root, err := FindRoot(startDir)
 	if err == nil {
 		return root, nil
 	}
-	root = filepath.Join(startDir, "intent")
+	root = filepath.Join(startDir, ".intent")
 	if err := os.MkdirAll(root, 0o755); err != nil {
-		return "", fmt.Errorf("creating intent directory: %w", err)
+		return "", fmt.Errorf("creating .intent directory: %w", err)
 	}
 	return root, nil
 }

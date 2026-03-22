@@ -128,19 +128,29 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
 			return m, func() tea.Msg { return CloseMsg{} }
-		case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
+		case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k", "ctrl+p"))):
 			if m.cursor > 0 {
 				m.cursor--
-				if m.entries[m.cursor].IsHeader && m.cursor > 0 {
-					m.cursor--
+				// #12: Skip header; if still on header, revert.
+				if m.entries[m.cursor].IsHeader {
+					if m.cursor > 0 {
+						m.cursor--
+					} else {
+						m.cursor++
+					}
 				}
 				m.ensureVisible()
 			}
-		case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j"))):
+		case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j", "ctrl+n"))):
 			if m.cursor < len(m.entries)-1 {
 				m.cursor++
-				if m.entries[m.cursor].IsHeader && m.cursor < len(m.entries)-1 {
-					m.cursor++
+				// #12: Skip header; if still on header, revert.
+				if m.entries[m.cursor].IsHeader {
+					if m.cursor < len(m.entries)-1 {
+						m.cursor++
+					} else {
+						m.cursor--
+					}
 				}
 				m.ensureVisible()
 			}
@@ -167,7 +177,7 @@ func (m Model) View() string {
 	var b strings.Builder
 
 	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(tuistyles.ColorFeature)
-	b.WriteString(headerStyle.Render("Impact: " + m.artifactID))
+	b.WriteString(headerStyle.Render("Neighbors (depth 1): " + m.artifactID))
 	b.WriteString("\n")
 	b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
 		Render(strings.Repeat("─", m.width-2)))
@@ -221,7 +231,7 @@ func (m Model) renderEntry(e impactEntry, selected bool) string {
 
 	if selected {
 		return lipgloss.NewStyle().
-			Background(lipgloss.Color("#3A3A5C")).
+			Background(tuistyles.ColorSelection).
 			Render(line)
 	}
 	return line

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -24,6 +25,7 @@ type Model struct {
 	repo    *repo.Repository
 	results []*model.Artifact
 	cursor  int
+	offset  int // #2: scroll offset for viewport scrolling
 	width   int
 	height  int
 }
@@ -51,6 +53,14 @@ func (m Model) Init() tea.Cmd {
 	return textinput.Blink
 }
 
+func (m Model) maxVisible() int {
+	v := m.height - 5 // header + input + blank + footer
+	if v < 1 {
+		v = 1
+	}
+	return v
+}
+
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
@@ -65,11 +75,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("up", "ctrl+p"))):
 			if m.cursor > 0 {
 				m.cursor--
+				m.ensureResultVisible()
 			}
 			return m, nil
 		case key.Matches(msg, key.NewBinding(key.WithKeys("down", "ctrl+n"))):
 			if m.cursor < len(m.results)-1 {
 				m.cursor++
+				m.ensureResultVisible()
 			}
 			return m, nil
 		}
@@ -88,8 +100,22 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	if m.cursor >= len(m.results) {
 		m.cursor = max(0, len(m.results)-1)
 	}
+	// Reset viewport when results change.
+	m.offset = 0
+	m.ensureResultVisible()
 
 	return m, cmd
+}
+
+// #2: Ensure the cursor is within the visible viewport.
+func (m *Model) ensureResultVisible() {
+	vis := m.maxVisible()
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+vis {
+		m.offset = m.cursor - vis + 1
+	}
 }
 
 func (m Model) View() string {
@@ -105,19 +131,14 @@ func (m Model) View() string {
 		b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render("No results"))
 	}
 
-	maxVisible := m.height - 4
-	if maxVisible < 1 {
-		maxVisible = 1
+	vis := m.maxVisible()
+	end := m.offset + vis
+	if end > len(m.results) {
+		end = len(m.results)
 	}
 
-	for i, art := range m.results {
-		if i >= maxVisible {
-			remaining := len(m.results) - maxVisible
-			b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
-				Render(strings.Repeat(" ", 2) + "..." + string(rune('0'+remaining%10)) + " more"))
-			break
-		}
-
+	for i := m.offset; i < end; i++ {
+		art := m.results[i]
 		typeColor := tuistyles.TypeColor(art.Type)
 		badge := lipgloss.NewStyle().Foreground(typeColor).Render("[" + tuistyles.TypeBadge(art.Type) + "]")
 		idText := lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(art.ID)
@@ -127,14 +148,22 @@ func (m Model) View() string {
 
 		if i == m.cursor {
 			line = lipgloss.NewStyle().
-				Background(lipgloss.Color("#3A3A5C")).
+				Background(tuistyles.ColorSelection).
 				Render(line)
 		}
 
 		b.WriteString(line)
-		if i < len(m.results)-1 && i < maxVisible-1 {
+		if i < end-1 {
 			b.WriteString("\n")
 		}
+	}
+
+	// #3: Show remaining count using fmt.Sprintf for correct multi-digit rendering.
+	if end < len(m.results) {
+		remaining := len(m.results) - end
+		b.WriteString("\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
+			Render(fmt.Sprintf("  ...%d more", remaining)))
 	}
 
 	return b.String()

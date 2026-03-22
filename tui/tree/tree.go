@@ -15,6 +15,9 @@ type SelectArtifactMsg struct {
 	ID string
 }
 
+// DirectorySelectedMsg is sent when the cursor lands on a directory node (#11).
+type DirectorySelectedMsg struct{}
+
 type keyMap struct {
 	Up       key.Binding
 	Down     key.Binding
@@ -100,16 +103,24 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.ensureVisible()
 			return m, m.emitSelection()
 		case key.Matches(msg, treeKeys.Left):
+			// #4: After collapse, clamp cursor and emit selection update.
 			node := m.Selected()
 			if node != nil && node.IsDir && node.Expanded {
 				node.Expanded = false
 				m.flatView = Flatten(m.root)
+				if m.cursor >= len(m.flatView) {
+					m.cursor = max(0, len(m.flatView)-1)
+				}
+				m.ensureVisible()
+				return m, m.emitSelection()
 			}
 		case key.Matches(msg, treeKeys.Right):
 			node := m.Selected()
 			if node != nil && node.IsDir && !node.Expanded {
 				node.Expanded = true
 				m.flatView = Flatten(m.root)
+				m.ensureVisible()
+				return m, m.emitSelection()
 			}
 		case key.Matches(msg, treeKeys.Enter):
 			node := m.Selected()
@@ -119,6 +130,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			if node.IsDir {
 				node.Expanded = !node.Expanded
 				m.flatView = Flatten(m.root)
+				// #4: Clamp cursor after toggle.
+				if m.cursor >= len(m.flatView) {
+					m.cursor = max(0, len(m.flatView)-1)
+				}
+				m.ensureVisible()
+				return m, m.emitSelection()
 			} else if node.ArtifactID != "" {
 				return m, func() tea.Msg { return SelectArtifactMsg{ID: node.ArtifactID} }
 			}
@@ -142,13 +159,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 // emitSelection returns a Cmd that sends SelectArtifactMsg if the current
-// node is an artifact. This allows the detail panel to update as the user
-// moves the cursor, without requiring Enter.
+// node is an artifact, or DirectorySelectedMsg if it's a directory (#11).
 func (m Model) emitSelection() tea.Cmd {
 	node := m.Selected()
-	if node != nil && node.ArtifactID != "" {
+	if node == nil {
+		return nil
+	}
+	if node.ArtifactID != "" {
 		id := node.ArtifactID
 		return func() tea.Msg { return SelectArtifactMsg{ID: id} }
+	}
+	if node.IsDir || node.Orphaned {
+		return func() tea.Msg { return DirectorySelectedMsg{} }
 	}
 	return nil
 }
@@ -218,10 +240,6 @@ func (m Model) renderNode(node *TreeNode, selected bool) string {
 
 	// Truncate to fit width.
 	if len([]rune(plainLine)) > m.width {
-		visLen := m.width - 1
-		if visLen < 0 {
-			visLen = 0
-		}
 		// Truncate label to make room, keeping indent+prefix and badge.
 		overhead := len([]rune(indent+prefix)) + len([]rune(badgeText)) + 1 // +1 for ellipsis
 		maxLabel := m.width - overhead
@@ -244,9 +262,14 @@ func (m Model) renderNode(node *TreeNode, selected bool) string {
 
 	if selected {
 		return lipgloss.NewStyle().
-			Background(lipgloss.Color("#3A3A5C")).
-			Foreground(lipgloss.Color("#FFFFFF")).
+			Background(tuistyles.ColorSelection).
+			Foreground(tuistyles.ColorBright).
 			Render(plainLine + pad)
+	}
+
+	// #16: Orphaned files rendered dimmed.
+	if node.Orphaned {
+		return lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(plainLine + pad)
 	}
 
 	if node.ArtifactID != "" {

@@ -60,12 +60,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
 			return m, func() tea.Msg { return CloseMsg{} }
-		case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
+		case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k", "ctrl+p"))):
 			if m.cursor > 0 {
 				m.cursor--
 				m.ensureVisible()
 			}
-		case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j"))):
+		case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j", "ctrl+n"))):
 			if m.cursor < len(m.findings)-1 {
 				m.cursor++
 				m.ensureVisible()
@@ -147,7 +147,7 @@ func (m Model) View() string {
 
 func (m Model) renderFinding(f model.Finding, selected bool) string {
 	var icon string
-	var iconColor lipgloss.Color
+	var iconColor lipgloss.TerminalColor
 	switch f.Severity {
 	case model.SeverityError:
 		icon = "E"
@@ -174,7 +174,7 @@ func (m Model) renderFinding(f model.Finding, selected bool) string {
 
 	if selected {
 		return lipgloss.NewStyle().
-			Background(lipgloss.Color("#3A3A5C")).
+			Background(tuistyles.ColorSelection).
 			Render(line)
 	}
 	return line
