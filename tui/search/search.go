@@ -11,6 +11,7 @@ import (
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // NavigateMsg is sent when the user selects a search result.
@@ -28,6 +29,7 @@ type Model struct {
 	offset  int // #2: scroll offset for viewport scrolling
 	width   int
 	height  int
+	prefix  string // zone ID prefix
 }
 
 // New creates a search overlay.
@@ -42,6 +44,7 @@ func New(r *repo.Repository, width, height int) Model {
 		repo:   r,
 		width:  width,
 		height: height,
+		prefix: zone.NewPrefix(),
 	}
 }
 
@@ -63,6 +66,17 @@ func (m Model) maxVisible() int {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		if msg.Type == tea.MouseLeft {
+			for i := m.offset; i < len(m.results); i++ {
+				zoneID := fmt.Sprintf("%ssearch-%d", m.prefix, i)
+				if zone.Get(zoneID).InBounds(msg) {
+					id := m.results[i].ID
+					return m, func() tea.Msg { return NavigateMsg{ID: id} }
+				}
+			}
+		}
+		return m, nil
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
@@ -152,7 +166,8 @@ func (m Model) View() string {
 				Render(line)
 		}
 
-		b.WriteString(line)
+		zoneID := fmt.Sprintf("%ssearch-%d", m.prefix, i)
+		b.WriteString(zone.Mark(zoneID, line))
 		if i < end-1 {
 			b.WriteString("\n")
 		}

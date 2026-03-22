@@ -11,6 +11,7 @@ import (
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
 	"github.com/hsaksela/intent/validate"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // NavigateMsg is sent when the user selects a finding to navigate to.
@@ -26,6 +27,7 @@ type Model struct {
 	offset   int
 	width    int
 	height   int
+	prefix   string // zone ID prefix
 }
 
 // New creates a validation panel by running validation on the repository.
@@ -35,6 +37,7 @@ func New(r *repo.Repository, width, height int) Model {
 		findings: findings,
 		width:    width,
 		height:   height,
+		prefix:   zone.NewPrefix(),
 	}
 }
 
@@ -56,6 +59,30 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		if msg.Type == tea.MouseLeft {
+			visibleLines := m.height - 2
+			if visibleLines < 1 {
+				visibleLines = 1
+			}
+			end := m.offset + visibleLines
+			if end > len(m.findings) {
+				end = len(m.findings)
+			}
+			for i := m.offset; i < end; i++ {
+				zoneID := fmt.Sprintf("%sval-%d", m.prefix, i)
+				if zone.Get(zoneID).InBounds(msg) {
+					m.cursor = i
+					m.ensureVisible()
+					if m.findings[i].ArtifactID != "" {
+						id := m.findings[i].ArtifactID
+						return m, func() tea.Msg { return NavigateMsg{ID: id} }
+					}
+					return m, nil
+				}
+			}
+		}
+		return m, nil
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
@@ -136,7 +163,8 @@ func (m Model) View() string {
 	for i := m.offset; i < end; i++ {
 		f := m.findings[i]
 		line := m.renderFinding(f, i == m.cursor)
-		b.WriteString(line)
+		zoneID := fmt.Sprintf("%sval-%d", m.prefix, i)
+		b.WriteString(zone.Mark(zoneID, line))
 		if i < end-1 {
 			b.WriteString("\n")
 		}

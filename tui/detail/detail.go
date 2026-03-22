@@ -7,7 +7,6 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
@@ -41,8 +40,7 @@ type Model struct {
 	height   int
 
 	mode       EditMode
-	form       *huh.Form
-	formResult *FormResult
+	metaForm   MetadataForm
 	bodyEditor textarea.Model
 }
 
@@ -113,9 +111,9 @@ func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 			if m.artifact == nil {
 				return m, func() tea.Msg { return NoArtifactMsg{} }
 			}
-			m.form, m.formResult = BuildMetadataForm(m.artifact, m.repo)
+			m.metaForm = BuildMetadataForm(m.artifact, m.repo, m.width, m.height)
 			m.mode = ModeEditMeta
-			return m, m.form.Init()
+			return m, m.metaForm.Init()
 		case key.Matches(msg, key.NewBinding(key.WithKeys("b"))):
 			if m.artifact == nil {
 				return m, func() tea.Msg { return NoArtifactMsg{} }
@@ -144,16 +142,9 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 			m.viewport.SetContent(m.renderArtifact())
 			return m, nil
 		}
-	}
-
-	form, cmd := m.form.Update(msg)
-	if f, ok := form.(*huh.Form); ok {
-		m.form = f
-	}
-
-	// Check if form is completed.
-	if m.form.State == huh.StateCompleted {
-		if ApplyFormResult(m.artifact, m.formResult, m.repo) {
+	case FormSubmitMsg:
+		result := m.metaForm.Result()
+		if ApplyFormResult(m.artifact, result, m.repo) {
 			if err := m.repo.WriteArtifact(m.artifact); err != nil {
 				m.mode = ModeView
 				m.viewport.SetContent(m.renderArtifact())
@@ -166,6 +157,8 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 		return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }
 	}
 
+	var cmd tea.Cmd
+	m.metaForm, cmd = m.metaForm.Update(msg)
 	return m, cmd
 }
 
@@ -210,8 +203,8 @@ func (m Model) View() string {
 	case ModeEditMeta:
 		header := lipgloss.NewStyle().Bold(true).
 			Foreground(tuistyles.ColorFeature).
-			Render("Editing: " + m.artifact.ID + "  (Esc to cancel)")
-		return header + "\n" + m.form.View()
+			Render("Editing: " + m.artifact.ID + "  (Esc cancel, Ctrl+S save)")
+		return header + "\n" + m.metaForm.View()
 	case ModeEditBody:
 		header := lipgloss.NewStyle().Bold(true).
 			Foreground(tuistyles.ColorFeature).

@@ -1,6 +1,7 @@
 package tree
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -8,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // SelectArtifactMsg is sent when the user selects an artifact node.
@@ -46,6 +48,7 @@ type Model struct {
 	offset   int // scroll offset
 	width    int
 	height   int
+	prefix   string // zone ID prefix for mouse support
 }
 
 // New creates a tree model from a repository.
@@ -59,6 +62,7 @@ func New(r *repo.Repository, width, height int) Model {
 		offset:   0,
 		width:    width,
 		height:   height,
+		prefix:   zone.NewPrefix(),
 	}
 }
 
@@ -88,6 +92,28 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		if msg.Type == tea.MouseLeft {
+			// Check which visible node was clicked.
+			for i := m.offset; i < m.offset+m.height && i < len(m.flatView); i++ {
+				zoneID := fmt.Sprintf("%stree-%d", m.prefix, i)
+				if zone.Get(zoneID).InBounds(msg) {
+					m.cursor = i
+					node := m.flatView[i]
+					if node.IsDir {
+						node.Expanded = !node.Expanded
+						m.flatView = Flatten(m.root)
+						if m.cursor >= len(m.flatView) {
+							m.cursor = max(0, len(m.flatView)-1)
+						}
+					}
+					m.ensureVisible()
+					return m, m.emitSelection()
+				}
+			}
+		}
+		return m, nil
+
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, treeKeys.Up):
@@ -198,7 +224,8 @@ func (m Model) View() string {
 	for i := m.offset; i < end; i++ {
 		node := m.flatView[i]
 		line := m.renderNode(node, i == m.cursor)
-		b.WriteString(line)
+		zoneID := fmt.Sprintf("%stree-%d", m.prefix, i)
+		b.WriteString(zone.Mark(zoneID, line))
 		if i < end-1 {
 			b.WriteString("\n")
 		}

@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/tui"
+	zone "github.com/lrstanley/bubblezone"
 	"github.com/spf13/cobra"
 )
 
@@ -14,6 +15,7 @@ var tuiCmd = &cobra.Command{
 	Use:   "tui",
 	Short: "Launch interactive TUI",
 	Run: func(cmd *cobra.Command, args []string) {
+		zone.NewGlobal()
 		r := openOrInitRepo()
 		app := tui.NewApp(r)
 

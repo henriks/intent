@@ -1,6 +1,7 @@
 package impact
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // NavigateMsg is sent when the user selects an artifact to navigate to.
@@ -33,6 +35,7 @@ type Model struct {
 	offset     int
 	width      int
 	height     int
+	prefix     string // zone ID prefix
 }
 
 // New creates an impact panel.
@@ -41,6 +44,7 @@ func New(r *repo.Repository, artifactID string, width, height int) Model {
 		artifactID: artifactID,
 		width:      width,
 		height:     height,
+		prefix:     zone.NewPrefix(),
 	}
 	m.buildEntries(r)
 	return m
@@ -124,6 +128,30 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		if msg.Type == tea.MouseLeft {
+			visibleLines := m.height - 2
+			if visibleLines < 1 {
+				visibleLines = 1
+			}
+			end := m.offset + visibleLines
+			if end > len(m.entries) {
+				end = len(m.entries)
+			}
+			for i := m.offset; i < end; i++ {
+				zoneID := fmt.Sprintf("%simpact-%d", m.prefix, i)
+				if zone.Get(zoneID).InBounds(msg) {
+					if !m.entries[i].IsHeader {
+						m.cursor = i
+						m.ensureVisible()
+						id := m.entries[i].ID
+						return m, func() tea.Msg { return NavigateMsg{ID: id} }
+					}
+					return m, nil
+				}
+			}
+		}
+		return m, nil
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
@@ -202,7 +230,8 @@ func (m Model) View() string {
 	for i := m.offset; i < end; i++ {
 		entry := m.entries[i]
 		line := m.renderEntry(entry, i == m.cursor)
-		b.WriteString(line)
+		zoneID := fmt.Sprintf("%simpact-%d", m.prefix, i)
+		b.WriteString(zone.Mark(zoneID, line))
 		if i < end-1 {
 			b.WriteString("\n")
 		}

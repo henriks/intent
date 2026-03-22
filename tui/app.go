@@ -17,6 +17,7 @@ import (
 	"github.com/hsaksela/intent/tui/styles"
 	"github.com/hsaksela/intent/tui/tree"
 	"github.com/hsaksela/intent/tui/validation"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // Focus identifies which panel has input focus.
@@ -231,6 +232,39 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.updateStatusBarMode()
 		return a, nil
 
+	case tea.MouseMsg:
+		// Panel focus switching via mouse click.
+		if msg.Type == tea.MouseLeft {
+			if zone.Get("panel-tree").InBounds(msg) && a.focus != FocusTree {
+				a.focus = FocusTree
+				a.updateStatusBarMode()
+			} else if zone.Get("panel-detail").InBounds(msg) && a.focus != FocusDetail {
+				a.focus = FocusDetail
+				a.updateStatusBarMode()
+			} else if zone.Get("panel-bottom").InBounds(msg) && a.focus != FocusBottom && a.bottomPanel != BottomNone {
+				a.focus = FocusBottom
+				a.updateStatusBarMode()
+			}
+		}
+		// Forward mouse events to the focused panel.
+		var cmd tea.Cmd
+		switch a.focus {
+		case FocusTree:
+			a.tree, cmd = a.tree.Update(msg)
+		case FocusDetail:
+			a.detail, cmd = a.detail.Update(msg)
+		case FocusBottom:
+			switch a.bottomPanel {
+			case BottomValidation:
+				a.validation, cmd = a.validation.Update(msg)
+			case BottomRefs:
+				a.refsPanel, cmd = a.refsPanel.Update(msg)
+			case BottomImpact:
+				a.impactPanel, cmd = a.impactPanel.Update(msg)
+			}
+		}
+		return a, cmd
+
 	case tea.KeyMsg:
 		// Don't intercept keys when detail is in edit mode.
 		if a.focus == FocusDetail && a.detail.Mode() != detail.ModeView {
@@ -413,6 +447,7 @@ func (a App) View() string {
 		Width(treeWidth - 2).
 		Height(mainHeight - 2).
 		Render(a.tree.View())
+	treeView = zone.Mark("panel-tree", treeView)
 
 	// Right side: detail + optional bottom panel.
 	var rightView string
@@ -429,6 +464,7 @@ func (a App) View() string {
 			Width(detailWidth - 2).
 			Height(detailH - 2).
 			Render(a.detail.View())
+		detailView = zone.Mark("panel-detail", detailView)
 
 		// Bottom panel (lower right).
 		bottomBorder := styles.InactiveBorderStyle
@@ -448,6 +484,7 @@ func (a App) View() string {
 			Width(detailWidth - 2).
 			Height(bottomH - 2).
 			Render(bottomContent)
+		bottomView = zone.Mark("panel-bottom", bottomView)
 
 		rightView = lipgloss.JoinVertical(lipgloss.Left, detailView, bottomView)
 	} else {
@@ -460,6 +497,7 @@ func (a App) View() string {
 			Width(detailWidth - 2).
 			Height(mainHeight - 2).
 			Render(a.detail.View())
+		detailView = zone.Mark("panel-detail", detailView)
 		rightView = detailView
 	}
 
@@ -493,7 +531,7 @@ func (a App) View() string {
 	top := lipgloss.JoinHorizontal(lipgloss.Top, treeView, rightView)
 	statusView := a.statusBar.View()
 
-	return lipgloss.JoinVertical(lipgloss.Left, top, statusView)
+	return zone.Scan(lipgloss.JoinVertical(lipgloss.Left, top, statusView))
 }
 
 func (a *App) relayout() {
