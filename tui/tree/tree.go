@@ -1,0 +1,251 @@
+package tree
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/bubbles/key"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/hsaksela/intent/repo"
+	tuistyles "github.com/hsaksela/intent/tui/styles"
+)
+
+// SelectArtifactMsg is sent when the user selects an artifact node.
+type SelectArtifactMsg struct {
+	ID string
+}
+
+type keyMap struct {
+	Up       key.Binding
+	Down     key.Binding
+	Left     key.Binding
+	Right    key.Binding
+	Enter    key.Binding
+	PageUp   key.Binding
+	PageDown key.Binding
+}
+
+var treeKeys = keyMap{
+	Up:       key.NewBinding(key.WithKeys("up", "k")),
+	Down:     key.NewBinding(key.WithKeys("down", "j")),
+	Left:     key.NewBinding(key.WithKeys("left", "h")),
+	Right:    key.NewBinding(key.WithKeys("right", "l")),
+	Enter:    key.NewBinding(key.WithKeys("enter")),
+	PageUp:   key.NewBinding(key.WithKeys("pgup")),
+	PageDown: key.NewBinding(key.WithKeys("pgdown")),
+}
+
+// Model is the interactive tree browser.
+type Model struct {
+	root     *TreeNode
+	flatView []*TreeNode
+	cursor   int
+	offset   int // scroll offset
+	width    int
+	height   int
+}
+
+// New creates a tree model from a repository.
+func New(r *repo.Repository, width, height int) Model {
+	root := BuildTree(r)
+	flat := Flatten(root)
+	return Model{
+		root:     root,
+		flatView: flat,
+		cursor:   0,
+		offset:   0,
+		width:    width,
+		height:   height,
+	}
+}
+
+func (m *Model) Rebuild(r *repo.Repository) {
+	m.root = BuildTree(r)
+	m.flatView = Flatten(m.root)
+	if m.cursor >= len(m.flatView) {
+		m.cursor = max(0, len(m.flatView)-1)
+	}
+}
+
+func (m *Model) SetSize(w, h int) {
+	m.width = w
+	m.height = h
+}
+
+func (m Model) Selected() *TreeNode {
+	if m.cursor < 0 || m.cursor >= len(m.flatView) {
+		return nil
+	}
+	return m.flatView[m.cursor]
+}
+
+func (m Model) Init() tea.Cmd {
+	return nil
+}
+
+func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, treeKeys.Up):
+			if m.cursor > 0 {
+				m.cursor--
+			}
+			m.ensureVisible()
+		case key.Matches(msg, treeKeys.Down):
+			if m.cursor < len(m.flatView)-1 {
+				m.cursor++
+			}
+			m.ensureVisible()
+		case key.Matches(msg, treeKeys.Left):
+			node := m.Selected()
+			if node != nil && node.IsDir && node.Expanded {
+				node.Expanded = false
+				m.flatView = Flatten(m.root)
+			}
+		case key.Matches(msg, treeKeys.Right):
+			node := m.Selected()
+			if node != nil && node.IsDir && !node.Expanded {
+				node.Expanded = true
+				m.flatView = Flatten(m.root)
+			}
+		case key.Matches(msg, treeKeys.Enter):
+			node := m.Selected()
+			if node == nil {
+				break
+			}
+			if node.IsDir {
+				node.Expanded = !node.Expanded
+				m.flatView = Flatten(m.root)
+			} else if node.ArtifactID != "" {
+				return m, func() tea.Msg { return SelectArtifactMsg{ID: node.ArtifactID} }
+			}
+		case key.Matches(msg, treeKeys.PageUp):
+			m.cursor -= m.height
+			if m.cursor < 0 {
+				m.cursor = 0
+			}
+			m.ensureVisible()
+		case key.Matches(msg, treeKeys.PageDown):
+			m.cursor += m.height
+			if m.cursor >= len(m.flatView) {
+				m.cursor = len(m.flatView) - 1
+			}
+			m.ensureVisible()
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) ensureVisible() {
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+m.height {
+		m.offset = m.cursor - m.height + 1
+	}
+}
+
+func (m Model) View() string {
+	if len(m.flatView) == 0 {
+		return "No artifacts found"
+	}
+
+	var b strings.Builder
+	end := m.offset + m.height
+	if end > len(m.flatView) {
+		end = len(m.flatView)
+	}
+
+	for i := m.offset; i < end; i++ {
+		node := m.flatView[i]
+		line := m.renderNode(node, i == m.cursor)
+		b.WriteString(line)
+		if i < end-1 {
+			b.WriteString("\n")
+		}
+	}
+
+	// Pad remaining lines.
+	rendered := end - m.offset
+	for j := rendered; j < m.height; j++ {
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+func (m Model) renderNode(node *TreeNode, selected bool) string {
+	indent := strings.Repeat("  ", node.Depth)
+
+	var prefix string
+	if node.IsDir {
+		if node.Expanded {
+			prefix = "▾ "
+		} else {
+			prefix = "▸ "
+		}
+	} else {
+		prefix = "  "
+	}
+
+	label := node.Label
+
+	// Type badge for artifact nodes.
+	badgeText := ""
+	if node.ArtifactID != "" {
+		badgeText = " [" + tuistyles.TypeBadge(node.Type) + "]"
+	}
+
+	// Compute the plain-text line for width calculations.
+	plainLine := indent + prefix + label + badgeText
+
+	// Truncate to fit width.
+	if len([]rune(plainLine)) > m.width {
+		visLen := m.width - 1
+		if visLen < 0 {
+			visLen = 0
+		}
+		// Truncate label to make room, keeping indent+prefix and badge.
+		overhead := len([]rune(indent+prefix)) + len([]rune(badgeText)) + 1 // +1 for ellipsis
+		maxLabel := m.width - overhead
+		if maxLabel < 0 {
+			maxLabel = 0
+		}
+		labelRunes := []rune(label)
+		if len(labelRunes) > maxLabel {
+			label = string(labelRunes[:maxLabel]) + "…"
+		}
+		plainLine = indent + prefix + label + badgeText
+	}
+
+	// Pad to full width.
+	padLen := m.width - len([]rune(plainLine))
+	pad := ""
+	if padLen > 0 {
+		pad = strings.Repeat(" ", padLen)
+	}
+
+	if selected {
+		return lipgloss.NewStyle().
+			Background(lipgloss.Color("#3A3A5C")).
+			Foreground(lipgloss.Color("#FFFFFF")).
+			Render(plainLine + pad)
+	}
+
+	if node.ArtifactID != "" {
+		color := tuistyles.TypeColor(node.Type)
+		styledBadge := lipgloss.NewStyle().Foreground(color).Render(badgeText)
+		styledLabel := lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(indent + prefix + label)
+		return styledLabel + styledBadge + pad
+	}
+
+	return plainLine + pad
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

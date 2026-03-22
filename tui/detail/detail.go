@@ -1,0 +1,358 @@
+package detail
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/hsaksela/intent/model"
+	"github.com/hsaksela/intent/repo"
+	tuistyles "github.com/hsaksela/intent/tui/styles"
+)
+
+// SavedMsg is sent when an artifact has been saved.
+type SavedMsg struct{ ID string }
+
+// EditMode tracks the detail panel's state.
+type EditMode int
+
+const (
+	ModeView EditMode = iota
+	ModeEditMeta
+	ModeEditBody
+)
+
+// Model is the artifact detail/view panel.
+type Model struct {
+	artifact *model.Artifact
+	repo     *repo.Repository
+	viewport viewport.Model
+	width    int
+	height   int
+
+	mode       EditMode
+	form       *huh.Form
+	formResult *FormResult
+	bodyEditor textarea.Model
+}
+
+// New creates a detail panel.
+func New(r *repo.Repository, width, height int) Model {
+	vp := viewport.New(width, height)
+	return Model{
+		repo:     r,
+		viewport: vp,
+		width:    width,
+		height:   height,
+		mode:     ModeView,
+	}
+}
+
+func (m *Model) SetArtifact(art *model.Artifact) {
+	m.artifact = art
+	m.mode = ModeView
+	m.viewport.SetContent(m.renderArtifact())
+	m.viewport.GotoTop()
+}
+
+func (m *Model) SetSize(w, h int) {
+	m.width = w
+	m.height = h
+	m.viewport.Width = w
+	m.viewport.Height = h
+	if m.artifact != nil && m.mode == ModeView {
+		m.viewport.SetContent(m.renderArtifact())
+	}
+}
+
+func (m *Model) SetRepo(r *repo.Repository) {
+	m.repo = r
+}
+
+func (m Model) Mode() EditMode {
+	return m.mode
+}
+
+func (m Model) Init() tea.Cmd {
+	return nil
+}
+
+func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+	switch m.mode {
+	case ModeEditMeta:
+		return m.updateEditMeta(msg)
+	case ModeEditBody:
+		return m.updateEditBody(msg)
+	default:
+		return m.updateView(msg)
+	}
+}
+
+func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, key.NewBinding(key.WithKeys("e"))):
+			if m.artifact != nil {
+				m.form, m.formResult = BuildMetadataForm(m.artifact, m.repo)
+				m.mode = ModeEditMeta
+				return m, m.form.Init()
+			}
+		case key.Matches(msg, key.NewBinding(key.WithKeys("b"))):
+			if m.artifact != nil {
+				ta := textarea.New()
+				ta.SetValue(m.artifact.Body)
+				ta.SetWidth(m.width)
+				ta.SetHeight(m.height - 2)
+				ta.Focus()
+				m.bodyEditor = ta
+				m.mode = ModeEditBody
+				return m, ta.Focus()
+			}
+		}
+	}
+
+	var cmd tea.Cmd
+	m.viewport, cmd = m.viewport.Update(msg)
+	return m, cmd
+}
+
+func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if key.Matches(msg, key.NewBinding(key.WithKeys("esc"))) {
+			m.mode = ModeView
+			m.viewport.SetContent(m.renderArtifact())
+			return m, nil
+		}
+	}
+
+	form, cmd := m.form.Update(msg)
+	if f, ok := form.(*huh.Form); ok {
+		m.form = f
+	}
+
+	// Check if form is completed.
+	if m.form.State == huh.StateCompleted {
+		if ApplyFormResult(m.artifact, m.formResult, m.repo) {
+			if err := m.repo.WriteArtifact(m.artifact); err == nil {
+				m.repo.Reload()
+			}
+		}
+		m.mode = ModeView
+		m.viewport.SetContent(m.renderArtifact())
+		return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }
+	}
+
+	return m, cmd
+}
+
+func (m Model) updateEditBody(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
+			m.mode = ModeView
+			m.viewport.SetContent(m.renderArtifact())
+			return m, nil
+		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
+			m.artifact.Body = m.bodyEditor.Value()
+			if err := m.repo.WriteArtifact(m.artifact); err == nil {
+				m.repo.Reload()
+			}
+			m.mode = ModeView
+			m.viewport.SetContent(m.renderArtifact())
+			return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }
+		}
+	}
+
+	var cmd tea.Cmd
+	m.bodyEditor, cmd = m.bodyEditor.Update(msg)
+	return m, cmd
+}
+
+func (m Model) View() string {
+	if m.artifact == nil {
+		return lipgloss.NewStyle().
+			Foreground(tuistyles.ColorMuted).
+			Width(m.width).
+			Height(m.height).
+			Align(lipgloss.Center, lipgloss.Center).
+			Render("Select an artifact from the tree")
+	}
+
+	switch m.mode {
+	case ModeEditMeta:
+		header := lipgloss.NewStyle().Bold(true).
+			Foreground(tuistyles.ColorFeature).
+			Render("Editing: " + m.artifact.ID + "  (Esc to cancel)")
+		return header + "\n" + m.form.View()
+	case ModeEditBody:
+		header := lipgloss.NewStyle().Bold(true).
+			Foreground(tuistyles.ColorFeature).
+			Render("Edit Body: " + m.artifact.ID + "  (Ctrl+S save, Esc cancel)")
+		return header + "\n" + m.bodyEditor.View()
+	default:
+		return m.viewport.View()
+	}
+}
+
+func (m Model) renderArtifact() string {
+	art := m.artifact
+	if art == nil {
+		return ""
+	}
+
+	var b strings.Builder
+	w := m.width - 2
+
+	typeColor := tuistyles.TypeColor(art.Type)
+	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(typeColor)
+	b.WriteString(titleStyle.Render(art.Title))
+	b.WriteString("\n")
+
+	badgeStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#000000")).
+		Background(typeColor).
+		Padding(0, 1)
+	statusStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#000000")).
+		Background(lipgloss.Color("#888888")).
+		Padding(0, 1)
+
+	b.WriteString(badgeStyle.Render(string(art.Type)))
+	b.WriteString(" ")
+	b.WriteString(statusStyle.Render(string(art.Status)))
+	b.WriteString("\n")
+
+	separator := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(strings.Repeat("─", w))
+	b.WriteString(separator)
+	b.WriteString("\n\n")
+
+	labelStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Width(16)
+	valueStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorBright)
+	refStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorFeature).Underline(true)
+
+	writeField := func(label, value string) {
+		b.WriteString(labelStyle.Render(label + ":"))
+		b.WriteString(valueStyle.Render(value))
+		b.WriteString("\n")
+	}
+
+	writeRefField := func(label string, ids []string) {
+		b.WriteString(labelStyle.Render(label + ":"))
+		if len(ids) == 0 {
+			b.WriteString(valueStyle.Render("(none)"))
+			b.WriteString("\n")
+			return
+		}
+		b.WriteString("\n")
+		for _, id := range ids {
+			title := ""
+			if target := m.repo.GetByID(id); target != nil {
+				title = target.Title
+			}
+			b.WriteString("  ")
+			b.WriteString(refStyle.Render(id))
+			if title != "" {
+				b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(" — " + title))
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	writeListField := func(label string, items []string) {
+		b.WriteString(labelStyle.Render(label + ":"))
+		if len(items) == 0 {
+			b.WriteString(valueStyle.Render("(none)"))
+			b.WriteString("\n")
+			return
+		}
+		b.WriteString("\n")
+		for _, item := range items {
+			b.WriteString("  • ")
+			b.WriteString(valueStyle.Render(item))
+			b.WriteString("\n")
+		}
+	}
+
+	writeField("ID", art.ID)
+
+	switch art.Type {
+	case model.TypeFeature:
+		writeField("Outcome", art.Outcome())
+		writeListField("In scope", art.InScope())
+		writeListField("Out of scope", art.OutOfScope())
+		writeRefField("Touches", art.Touches())
+		writeRefField("Specified by", art.SpecifiedBy())
+		writeRefField("Notes", art.Notes())
+		if s := art.Supersedes(); s != "" {
+			writeField("Supersedes", s)
+		}
+
+		var linkedScenarios, linkedNotes []string
+		for _, ref := range m.repo.BacklinksTo(art.ID) {
+			if src := m.repo.GetByID(ref.SourceID); src != nil {
+				if ref.Field == "feature" {
+					switch src.Type {
+					case model.TypeScenario:
+						linkedScenarios = append(linkedScenarios, src.ID)
+					case model.TypeNote:
+						linkedNotes = append(linkedNotes, src.ID)
+					}
+				}
+			}
+		}
+		if len(linkedScenarios) > 0 {
+			writeRefField("Linked scenarios", linkedScenarios)
+		}
+		if len(linkedNotes) > 0 {
+			writeRefField("Linked notes", linkedNotes)
+		}
+
+	case model.TypeConcept:
+		writeField("Definition", art.Definition())
+		writeListField("Aliases", art.Aliases())
+		writeRefField("Related to", art.RelatedTo())
+
+	case model.TypeScenario:
+		writeRefField("Feature", []string{art.Feature()})
+		writeListField("Given", art.Given())
+		writeListField("When", art.When())
+		writeListField("Then", art.Then())
+		writeRefField("Touches", art.Touches())
+
+	case model.TypeNote:
+		writeRefField("Feature", []string{art.Feature()})
+		writeField("Decision", art.Decision())
+		writeListField("Because", art.Because())
+		writeListField("Rejected", art.Rejected())
+		writeListField("Consequences", art.Consequences())
+
+	case model.TypeInvariant:
+		writeField("Statement", art.Statement())
+		writeRefField("Applies to", art.AppliesTo())
+		writeRefField("Verified by", art.VerifiedBy())
+	}
+
+	if tags := art.Tags(); len(tags) > 0 {
+		writeListField("Tags", tags)
+	}
+	if owners := art.Owners(); len(owners) > 0 {
+		writeListField("Owners", owners)
+	}
+
+	if art.Body != "" {
+		b.WriteString("\n")
+		b.WriteString(separator)
+		b.WriteString("\n\n")
+		bodyStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorBright)
+		b.WriteString(bodyStyle.Render(art.Body))
+	}
+
+	return b.String()
+}

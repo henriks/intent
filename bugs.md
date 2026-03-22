@@ -1,0 +1,3 @@
+- if a feature is open and 'new artifact' is invoked, it should default to creating artifacts with the selected feature as parent
+- selecting something in the tree shouldn't require pressing enter to load it, it should load upon selection
+- 
