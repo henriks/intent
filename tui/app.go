@@ -273,7 +273,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, Keys.New):
 			detailWidth := a.width - a.treeWidth()
 			mainHeight := a.height - 1
-			a.newDialog = dialog.NewArtifactDialog(a.repo, detailWidth-2, mainHeight-2)
+			a.newDialog = dialog.NewArtifactDialog(a.repo, a.statusBar.ArtifactID, detailWidth-2, mainHeight-2)
 			a.newDialogOpen = true
 			return a, a.newDialog.Init()
 		}
@@ -284,7 +284,6 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.detail.SetArtifact(art)
 			a.statusBar.ArtifactID = art.ID
 			a.statusBar.Message = ""
-			a.focus = FocusDetail
 			a.updateBottomPanelArtifact(art.ID)
 		}
 		return a, nil

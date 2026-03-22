@@ -69,6 +69,20 @@ func FindRoot(startDir string) (string, error) {
 	return "", fmt.Errorf("no intent/ directory found from %s", startDir)
 }
 
+// EnsureRoot is like FindRoot but creates the intent/ directory in startDir
+// if one isn't found in any ancestor.
+func EnsureRoot(startDir string) (string, error) {
+	root, err := FindRoot(startDir)
+	if err == nil {
+		return root, nil
+	}
+	root = filepath.Join(startDir, "intent")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", fmt.Errorf("creating intent directory: %w", err)
+	}
+	return root, nil
+}
+
 // WriteArtifact atomically writes an artifact back to its file.
 func (r *Repository) WriteArtifact(art *model.Artifact) error {
 	content, err := parser.Serialize(art)

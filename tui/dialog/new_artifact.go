@@ -3,11 +3,13 @@ package dialog
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/parser"
@@ -22,67 +24,114 @@ type CreatedMsg struct{ ID string }
 // CancelMsg is sent when the dialog is cancelled.
 type CancelMsg struct{}
 
+type dialogStep int
+
+const (
+	stepType dialogStep = iota
+	stepTitle
+	stepID
+	stepFeature
+	stepConfirm
+)
+
+type typeInfo struct {
+	Type        model.ArtifactType
+	Label       string
+	Prefix      string
+	Description string
+	NeedFeature bool
+}
+
+var typeInfos = []typeInfo{
+	{model.TypeFeature, "Feature", "FEAT", "A user-facing capability or behavior the system should provide.", false},
+	{model.TypeConcept, "Concept", "CON", "A domain term or abstraction that features depend on.", false},
+	{model.TypeScenario, "Scenario", "SCN", "A concrete behavioral example that tests a feature.", true},
+	{model.TypeNote, "Note", "NOTE", "A design decision, trade-off, or rationale tied to a feature.", true},
+	{model.TypeInvariant, "Invariant", "INV", "A system-wide rule that must always hold true.", false},
+}
+
 // NewArtifactModel is the new artifact creation dialog.
 type NewArtifactModel struct {
-	repo      *repo.Repository
-	form      *huh.Form
-	artType   string
-	id        string
-	title     string
-	featureID string
-	width     int
-	height    int
+	repo          *repo.Repository
+	step          dialogStep
+	typeCursor    int
+	titleInput    textinput.Model
+	idInput       textinput.Model
+	featureCursor int
+	featureIDs    []string // feature IDs available for parent selection
+	featureNames  []string // display strings
+	idEdited      bool     // true once the user manually edits the ID
+	errMsg        string
+	width         int
+	height        int
 }
 
-// NewArtifactDialog creates the new-artifact form.
-func NewArtifactDialog(r *repo.Repository, width, height int) NewArtifactModel {
-	m := NewArtifactModel{
-		repo:   r,
-		width:  width,
-		height: height,
-	}
-	m.artType = "feature"
-	m.buildForm()
-	return m
-}
+// NewArtifactDialog creates the new-artifact dialog.
+// currentArtifactID is the currently selected artifact (if any), used to
+// pre-select the parent feature and default artifact type.
+func NewArtifactDialog(r *repo.Repository, currentArtifactID string, width, height int) NewArtifactModel {
+	ti := textinput.New()
+	ti.Placeholder = "Short descriptive title"
+	ti.CharLimit = 120
+	ti.Width = 50
 
-func (m *NewArtifactModel) buildForm() {
-	// Gather existing feature IDs for the feature selector.
-	featureOpts := []huh.Option[string]{huh.NewOption("(none)", "")}
-	for _, art := range m.repo.ListByType(model.TypeFeature) {
-		featureOpts = append(featureOpts, huh.NewOption(art.ID+" — "+art.Title, art.ID))
+	idIn := textinput.New()
+	idIn.Placeholder = "auto-derived from title"
+	idIn.CharLimit = 80
+	idIn.Width = 50
+
+	// Build feature list for parent selector.
+	features := r.ListByType(model.TypeFeature)
+	featureIDs := []string{""}
+	featureNames := []string{"(none)"}
+	for _, f := range features {
+		featureIDs = append(featureIDs, f.ID)
+		featureNames = append(featureNames, f.ID+" — "+f.Title)
 	}
 
-	m.form = huh.NewForm(
-		huh.NewGroup(
-			huh.NewSelect[string]().
-				Title("Artifact Type").
-				Options(
-					huh.NewOption("Feature", "feature"),
-					huh.NewOption("Concept", "concept"),
-					huh.NewOption("Scenario", "scenario"),
-					huh.NewOption("Note", "note"),
-					huh.NewOption("Invariant", "invariant"),
-				).
-				Value(&m.artType),
-			huh.NewInput().
-				Title("ID").
-				Placeholder("e.g. FEAT-my-feature").
-				Value(&m.id),
-			huh.NewInput().
-				Title("Title").
-				Placeholder("Short descriptive title").
-				Value(&m.title),
-			huh.NewSelect[string]().
-				Title("Parent Feature (for scenario/note)").
-				Options(featureOpts...).
-				Value(&m.featureID),
-		),
-	).WithShowHelp(true).WithShowErrors(true)
+	// Determine default feature: if current artifact is a feature, use it;
+	// if it belongs to a feature (e.g. scenario/note), use its parent.
+	defaultFeatureID := ""
+	if currentArtifactID != "" {
+		cur := r.GetByID(currentArtifactID)
+		if cur != nil {
+			switch cur.Type {
+			case model.TypeFeature:
+				defaultFeatureID = cur.ID
+			case model.TypeScenario, model.TypeNote:
+				if fid := cur.GetString("feature"); fid != "" {
+					defaultFeatureID = fid
+				}
+			}
+		}
+	}
+
+	// Find default feature cursor position.
+	featureCursor := 0
+	if defaultFeatureID != "" {
+		for i, fid := range featureIDs {
+			if fid == defaultFeatureID {
+				featureCursor = i
+				break
+			}
+		}
+	}
+
+	return NewArtifactModel{
+		repo:          r,
+		step:          stepType,
+		titleInput:    ti,
+		idInput:       idIn,
+		featureIDs:    featureIDs,
+		featureNames:  featureNames,
+		featureCursor: featureCursor,
+		width:         width,
+		height:        height,
+	}
 }
 
 func (m NewArtifactModel) Init() tea.Cmd {
-	return m.form.Init()
+	return nil
 }
 
 func (m NewArtifactModel) Update(msg tea.Msg) (NewArtifactModel, tea.Cmd) {
@@ -91,36 +140,297 @@ func (m NewArtifactModel) Update(msg tea.Msg) (NewArtifactModel, tea.Cmd) {
 		if key.Matches(msg, key.NewBinding(key.WithKeys("esc"))) {
 			return m, func() tea.Msg { return CancelMsg{} }
 		}
-	}
 
-	form, cmd := m.form.Update(msg)
-	if f, ok := form.(*huh.Form); ok {
-		m.form = f
-	}
-
-	if m.form.State == huh.StateCompleted {
-		id, err := m.createArtifact()
-		if err != nil {
-			return m, func() tea.Msg { return CancelMsg{} }
+		switch m.step {
+		case stepType:
+			return m.updateTypeStep(msg)
+		case stepTitle:
+			return m.updateTitleStep(msg)
+		case stepID:
+			return m.updateIDStep(msg)
+		case stepFeature:
+			return m.updateFeatureStep(msg)
+		case stepConfirm:
+			return m.updateConfirmStep(msg)
 		}
-		return m, func() tea.Msg { return CreatedMsg{ID: id} }
 	}
+	return m, nil
+}
 
+func (m NewArtifactModel) updateTypeStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	switch {
+	case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
+		if m.typeCursor > 0 {
+			m.typeCursor--
+		}
+	case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j"))):
+		if m.typeCursor < len(typeInfos)-1 {
+			m.typeCursor++
+		}
+	case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
+		m.step = stepTitle
+		m.titleInput.Focus()
+		return m, m.titleInput.Cursor.BlinkCmd()
+	}
+	return m, nil
+}
+
+func (m NewArtifactModel) updateTitleStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	if key.Matches(msg, key.NewBinding(key.WithKeys("enter"))) {
+		if strings.TrimSpace(m.titleInput.Value()) == "" {
+			m.errMsg = "Title is required"
+			return m, nil
+		}
+		m.errMsg = ""
+		// Auto-derive ID if user hasn't manually edited it.
+		if !m.idEdited {
+			m.idInput.SetValue(m.deriveID())
+		}
+		m.step = stepID
+		m.titleInput.Blur()
+		m.idInput.Focus()
+		return m, m.idInput.Cursor.BlinkCmd()
+	}
+	var cmd tea.Cmd
+	m.titleInput, cmd = m.titleInput.Update(msg)
 	return m, cmd
 }
 
+func (m NewArtifactModel) updateIDStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	if key.Matches(msg, key.NewBinding(key.WithKeys("enter"))) {
+		id := strings.TrimSpace(m.idInput.Value())
+		if id == "" {
+			m.errMsg = "ID is required"
+			return m, nil
+		}
+		if m.repo.GetByID(id) != nil {
+			m.errMsg = "An artifact with this ID already exists"
+			return m, nil
+		}
+		m.errMsg = ""
+		m.idInput.Blur()
+
+		info := typeInfos[m.typeCursor]
+		if info.NeedFeature {
+			m.step = stepFeature
+		} else {
+			m.step = stepConfirm
+		}
+		return m, nil
+	}
+	m.idEdited = true
+	var cmd tea.Cmd
+	m.idInput, cmd = m.idInput.Update(msg)
+	return m, cmd
+}
+
+func (m NewArtifactModel) updateFeatureStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	switch {
+	case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
+		if m.featureCursor > 0 {
+			m.featureCursor--
+		}
+	case key.Matches(msg, key.NewBinding(key.WithKeys("down", "j"))):
+		if m.featureCursor < len(m.featureIDs)-1 {
+			m.featureCursor++
+		}
+	case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
+		selectedFeature := m.featureIDs[m.featureCursor]
+		info := typeInfos[m.typeCursor]
+		if info.NeedFeature && selectedFeature == "" {
+			m.errMsg = "A parent feature is required for " + info.Label + " artifacts"
+			return m, nil
+		}
+		m.errMsg = ""
+		m.step = stepConfirm
+	}
+	return m, nil
+}
+
+func (m NewArtifactModel) updateConfirmStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+	switch {
+	case key.Matches(msg, key.NewBinding(key.WithKeys("enter", "y"))):
+		id, err := m.createArtifact()
+		if err != nil {
+			m.errMsg = err.Error()
+			return m, nil
+		}
+		return m, func() tea.Msg { return CreatedMsg{ID: id} }
+	case key.Matches(msg, key.NewBinding(key.WithKeys("n"))):
+		return m, func() tea.Msg { return CancelMsg{} }
+	}
+	return m, nil
+}
+
 func (m NewArtifactModel) View() string {
+	var b strings.Builder
+
 	header := lipgloss.NewStyle().Bold(true).
 		Foreground(tuistyles.ColorFeature).
-		Render("New Artifact  (Esc to cancel)")
-	return header + "\n\n" + m.form.View()
+		Render("New Artifact")
+	b.WriteString(header)
+	b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
+		Render("  (Esc to cancel)"))
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
+		Render(strings.Repeat("─", min(m.width, 60))))
+	b.WriteString("\n\n")
+
+	switch m.step {
+	case stepType:
+		m.viewTypeStep(&b)
+	case stepTitle:
+		m.viewBreadcrumb(&b)
+		b.WriteString(m.renderLabel("Title") + "\n")
+		b.WriteString("  " + m.titleInput.View() + "\n")
+		if m.errMsg != "" {
+			b.WriteString(m.renderError() + "\n")
+		}
+		b.WriteString("\n" + m.renderHint("Enter to continue"))
+	case stepID:
+		m.viewBreadcrumb(&b)
+		b.WriteString(m.renderLabel("ID") + "\n")
+		b.WriteString("  " + m.idInput.View() + "\n")
+		if m.errMsg != "" {
+			b.WriteString(m.renderError() + "\n")
+		}
+		b.WriteString("\n" + m.renderHint("Enter to continue"))
+	case stepFeature:
+		m.viewBreadcrumb(&b)
+		b.WriteString(m.renderLabel("Parent Feature") + "\n\n")
+		for i, name := range m.featureNames {
+			cursor := "  "
+			if i == m.featureCursor {
+				cursor = lipgloss.NewStyle().Foreground(tuistyles.ColorFeature).Render("> ")
+			}
+			style := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted)
+			if i == m.featureCursor {
+				style = lipgloss.NewStyle().Foreground(tuistyles.ColorBright)
+			}
+			b.WriteString("  " + cursor + style.Render(name) + "\n")
+		}
+		if m.errMsg != "" {
+			b.WriteString(m.renderError() + "\n")
+		}
+		b.WriteString("\n" + m.renderHint("Enter to select"))
+	case stepConfirm:
+		m.viewBreadcrumb(&b)
+		b.WriteString("\n")
+		m.viewSummary(&b)
+		b.WriteString("\n" + m.renderHint("Enter/y to create, n to cancel"))
+	}
+
+	return b.String()
+}
+
+func (m NewArtifactModel) viewTypeStep(b *strings.Builder) {
+	b.WriteString(m.renderLabel("Select artifact type") + "\n\n")
+
+	for i, info := range typeInfos {
+		cursor := "  "
+		if i == m.typeCursor {
+			cursor = lipgloss.NewStyle().Foreground(tuistyles.TypeColor(info.Type)).Render("> ")
+		}
+
+		nameStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorMuted)
+		if i == m.typeCursor {
+			nameStyle = lipgloss.NewStyle().Bold(true).Foreground(tuistyles.TypeColor(info.Type))
+		}
+
+		b.WriteString("  " + cursor + nameStyle.Render(info.Label))
+		b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
+			Render(" (" + info.Prefix + "-*)"))
+		b.WriteString("\n")
+
+		if i == m.typeCursor {
+			b.WriteString("      " + lipgloss.NewStyle().
+				Foreground(tuistyles.ColorMuted).Italic(true).
+				Render(info.Description))
+			b.WriteString("\n")
+		}
+	}
+
+	b.WriteString("\n" + m.renderHint("Enter to select"))
+}
+
+func (m NewArtifactModel) viewBreadcrumb(b *strings.Builder) {
+	info := typeInfos[m.typeCursor]
+	badge := lipgloss.NewStyle().Foreground(tuistyles.TypeColor(info.Type)).
+		Render("[" + info.Label + "]")
+	parts := []string{badge}
+	if m.titleInput.Value() != "" {
+		parts = append(parts, lipgloss.NewStyle().Foreground(tuistyles.ColorBright).
+			Render(m.titleInput.Value()))
+	}
+	if m.idInput.Value() != "" {
+		parts = append(parts, lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).
+			Render(m.idInput.Value()))
+	}
+	b.WriteString("  " + strings.Join(parts, "  ") + "\n\n")
+}
+
+func (m NewArtifactModel) viewSummary(b *strings.Builder) {
+	info := typeInfos[m.typeCursor]
+	labelStyle := lipgloss.NewStyle().Width(14).Foreground(tuistyles.ColorMuted)
+	valStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorBright)
+
+	b.WriteString("  " + labelStyle.Render("Type:") + valStyle.Render(info.Label) + "\n")
+	b.WriteString("  " + labelStyle.Render("Title:") + valStyle.Render(m.titleInput.Value()) + "\n")
+	b.WriteString("  " + labelStyle.Render("ID:") + valStyle.Render(m.idInput.Value()) + "\n")
+	if info.NeedFeature {
+		featureName := m.featureNames[m.featureCursor]
+		b.WriteString("  " + labelStyle.Render("Feature:") + valStyle.Render(featureName) + "\n")
+	}
+}
+
+func (m NewArtifactModel) renderLabel(text string) string {
+	return "  " + lipgloss.NewStyle().Bold(true).Foreground(tuistyles.ColorBright).Render(text)
+}
+
+func (m NewArtifactModel) renderHint(text string) string {
+	return "  " + lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Render(text)
+}
+
+func (m NewArtifactModel) renderError() string {
+	return "  " + lipgloss.NewStyle().Foreground(tuistyles.ColorInvariant).Render(m.errMsg)
+}
+
+// deriveID generates an ID from the title: PREFIX-lowercased-hyphenated-words
+func (m NewArtifactModel) deriveID() string {
+	info := typeInfos[m.typeCursor]
+	title := strings.TrimSpace(m.titleInput.Value())
+	if title == "" {
+		return info.Prefix + "-"
+	}
+
+	// Remove non-alphanumeric characters, lowercase, replace spaces with hyphens.
+	re := regexp.MustCompile(`[^a-zA-Z0-9\s-]+`)
+	slug := re.ReplaceAllString(title, "")
+	slug = strings.ToLower(strings.TrimSpace(slug))
+
+	// Collapse whitespace/hyphens into single hyphens.
+	reSpaces := regexp.MustCompile(`[\s-]+`)
+	slug = reSpaces.ReplaceAllString(slug, "-")
+	slug = strings.Trim(slug, "-")
+
+	// Limit slug length.
+	if len(slug) > 50 {
+		slug = slug[:50]
+		slug = strings.TrimRight(slug, "-")
+	}
+
+	return info.Prefix + "-" + slug
 }
 
 func (m *NewArtifactModel) createArtifact() (string, error) {
-	artType := model.ArtifactType(m.artType)
-	id := m.id
-	title := m.title
-	featureID := m.featureID
+	info := typeInfos[m.typeCursor]
+	artType := info.Type
+	id := strings.TrimSpace(m.idInput.Value())
+	title := strings.TrimSpace(m.titleInput.Value())
+	featureID := ""
+	if info.NeedFeature {
+		featureID = m.featureIDs[m.featureCursor]
+	}
 
 	if id == "" || title == "" {
 		return "", os.ErrInvalid
@@ -164,7 +474,7 @@ func (m *NewArtifactModel) createArtifact() (string, error) {
 		Body:           "",
 	}
 
-	// Determine file path.
+	// Determine file path, creating directories as needed.
 	var filePath string
 	switch artType {
 	case model.TypeFeature:
@@ -212,16 +522,23 @@ func (m *NewArtifactModel) createArtifact() (string, error) {
 	return id, nil
 }
 
-func addScalarField(mapping *yaml.Node, key, value string) {
+func addScalarField(mapping *yaml.Node, k, value string) {
 	mapping.Content = append(mapping.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Value: key, Tag: "!!str"},
+		&yaml.Node{Kind: yaml.ScalarNode, Value: k, Tag: "!!str"},
 		&yaml.Node{Kind: yaml.ScalarNode, Value: value, Tag: "!!str"},
 	)
 }
 
-func addEmptyList(mapping *yaml.Node, key string) {
+func addEmptyList(mapping *yaml.Node, k string) {
 	mapping.Content = append(mapping.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Value: key, Tag: "!!str"},
+		&yaml.Node{Kind: yaml.ScalarNode, Value: k, Tag: "!!str"},
 		&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"},
 	)
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

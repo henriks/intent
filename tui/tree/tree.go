@@ -92,11 +92,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.cursor--
 			}
 			m.ensureVisible()
+			return m, m.emitSelection()
 		case key.Matches(msg, treeKeys.Down):
 			if m.cursor < len(m.flatView)-1 {
 				m.cursor++
 			}
 			m.ensureVisible()
+			return m, m.emitSelection()
 		case key.Matches(msg, treeKeys.Left):
 			node := m.Selected()
 			if node != nil && node.IsDir && node.Expanded {
@@ -126,15 +128,29 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.cursor = 0
 			}
 			m.ensureVisible()
+			return m, m.emitSelection()
 		case key.Matches(msg, treeKeys.PageDown):
 			m.cursor += m.height
 			if m.cursor >= len(m.flatView) {
 				m.cursor = len(m.flatView) - 1
 			}
 			m.ensureVisible()
+			return m, m.emitSelection()
 		}
 	}
 	return m, nil
+}
+
+// emitSelection returns a Cmd that sends SelectArtifactMsg if the current
+// node is an artifact. This allows the detail panel to update as the user
+// moves the cursor, without requiring Enter.
+func (m Model) emitSelection() tea.Cmd {
+	node := m.Selected()
+	if node != nil && node.ArtifactID != "" {
+		id := node.ArtifactID
+		return func() tea.Msg { return SelectArtifactMsg{ID: id} }
+	}
+	return nil
 }
 
 func (m *Model) ensureVisible() {
