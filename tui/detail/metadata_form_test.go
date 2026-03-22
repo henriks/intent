@@ -204,14 +204,14 @@ func TestApplyFormResult_ListChanges(t *testing.T) {
 }
 
 func TestIsIdentityField(t *testing.T) {
-	identity := []string{"title", "status", "created", "updated"}
+	identity := []string{"id", "title", "status", "created", "updated"}
 	for _, name := range identity {
 		if !isIdentityField(name) {
 			t.Errorf("expected %q to be identity field", name)
 		}
 	}
 
-	nonIdentity := []string{"outcome", "definition", "feature", "tags", "id", "type"}
+	nonIdentity := []string{"outcome", "definition", "feature", "tags", "type"}
 	for _, name := range nonIdentity {
 		if isIdentityField(name) {
 			t.Errorf("did not expect %q to be identity field", name)
@@ -220,7 +220,7 @@ func TestIsIdentityField(t *testing.T) {
 }
 
 func TestIsMetadataField(t *testing.T) {
-	metadata := []string{"tags", "owners", "aliases"}
+	metadata := []string{"tags", "aliases"}
 	for _, name := range metadata {
 		if !isMetadataField(name) {
 			t.Errorf("expected %q to be metadata field", name)
@@ -345,14 +345,12 @@ func TestColumnLayout_ShortFieldsGrouped(t *testing.T) {
 		rowsByName[f.Name] = f.LayoutRow
 	}
 
-	// Schema order after id/type filtering: title, status, tags, created, updated, owners, ...
-	// created and updated are consecutive short fields, so they should share a row.
-	if createdRow, ok := rowsByName["created"]; ok {
-		if updatedRow, ok2 := rowsByName["updated"]; ok2 {
-			if createdRow != updatedRow {
-				t.Errorf("created (row %d) and updated (row %d) should be on the same row", createdRow, updatedRow)
-			}
-		}
+	// created and updated are auto-managed, so they should not be in the form.
+	if _, ok := rowsByName["created"]; ok {
+		t.Error("'created' should not be in the edit form")
+	}
+	if _, ok := rowsByName["updated"]; ok {
+		t.Error("'updated' should not be in the edit form")
 	}
 
 	// title should be on its own row (not short).
@@ -423,4 +421,117 @@ func TestEnumField_StatusHasOptions(t *testing.T) {
 		}
 	}
 	t.Error("status field not found in form")
+}
+
+// --- Creation form tests ---
+
+func TestBuildCreationForm_IncludesID(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+	result := form.Result()
+
+	if _, ok := result.Fields["id"]; !ok {
+		t.Error("expected 'id' in creation form result.Fields")
+	}
+}
+
+func TestBuildCreationForm_ExcludesType(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+	result := form.Result()
+
+	if _, ok := result.Fields["type"]; ok {
+		t.Error("'type' should not be in creation form result.Fields")
+	}
+}
+
+func TestBuildCreationForm_DefaultStatus(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+	result := form.Result()
+
+	if statusPtr, ok := result.Fields["status"]; ok {
+		if *statusPtr != "draft" {
+			t.Errorf("expected status 'draft', got %q", *statusPtr)
+		}
+	} else {
+		t.Error("expected 'status' in creation form result.Fields")
+	}
+}
+
+func TestBuildCreationForm_CreatedNotInForm(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+	result := form.Result()
+
+	// created and updated are auto-managed, not in form.
+	if _, ok := result.Fields["created"]; ok {
+		t.Error("'created' should not be in creation form (auto-managed)")
+	}
+	if _, ok := result.Fields["updated"]; ok {
+		t.Error("'updated' should not be in creation form (auto-managed)")
+	}
+}
+
+func TestBuildCreationForm_AllTypes(t *testing.T) {
+	r := openTestRepo(t)
+	for _, artType := range []model.ArtifactType{
+		model.TypeFeature, model.TypeConcept, model.TypeScenario,
+		model.TypeNote, model.TypeInvariant,
+	} {
+		form := BuildCreationForm(artType, r, 80, 40)
+		result := form.Result()
+		if len(result.Fields)+len(result.Lists) == 0 {
+			t.Errorf("no fields generated for creation form type %s", artType)
+		}
+		if form.Mode() != FormModeCreate {
+			t.Errorf("expected FormModeCreate for creation form, got %d", form.Mode())
+		}
+	}
+}
+
+func TestBuildCreationForm_SetFieldValue(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeScenario, r, 80, 40)
+
+	form.SetFieldValue("feature", "FEAT-checkout-retry")
+	result := form.Result()
+
+	if fPtr, ok := result.Fields["feature"]; ok {
+		if *fPtr != "FEAT-checkout-retry" {
+			t.Errorf("expected feature 'FEAT-checkout-retry', got %q", *fPtr)
+		}
+	} else {
+		t.Error("expected 'feature' in creation form result.Fields")
+	}
+}
+
+func TestBuildCreationForm_ViewRendersWithoutPanic(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+	view := form.View()
+	if view == "" {
+		t.Error("expected non-empty view for creation form")
+	}
+}
+
+func TestDeriveID(t *testing.T) {
+	tests := []struct {
+		artType  model.ArtifactType
+		title    string
+		expected string
+	}{
+		{model.TypeFeature, "Checkout Retry", "FEAT-checkout-retry"},
+		{model.TypeScenario, "", "SCN-"},
+		{model.TypeConcept, "Special Ch@rs!", "CON-special-chrs"},
+		{model.TypeNote, "A simple note", "NOTE-a-simple-note"},
+		{model.TypeInvariant, "Must be valid", "INV-must-be-valid"},
+	}
+
+	for _, tt := range tests {
+		got := deriveID(tt.artType, tt.title)
+		if got != tt.expected {
+			t.Errorf("deriveID(%s, %q) = %q, want %q", tt.artType, tt.title, got, tt.expected)
+		}
+	}
 }

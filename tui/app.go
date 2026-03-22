@@ -176,6 +176,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		art := a.repo.GetByID(msg.ID)
 		if art != nil {
 			a.detail.SetArtifact(art)
+			a.detail.EnterEditMode()
 			a.statusBar.ArtifactID = art.ID
 			a.focus = FocusDetail
 		}

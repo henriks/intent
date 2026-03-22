@@ -42,7 +42,6 @@ var commonFields = []FieldDef{
 	{Name: "tags", Required: false, Type: StringList},
 	{Name: "created", Required: false, Type: Scalar},
 	{Name: "updated", Required: false, Type: Scalar},
-	{Name: "owners", Required: false, Type: StringList},
 }
 
 var featureFields = append(commonFields,

@@ -2,6 +2,7 @@ package detail
 
 import (
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
@@ -61,6 +62,15 @@ func (m *Model) SetArtifact(art *model.Artifact) {
 	m.mode = ModeView
 	m.viewport.SetContent(m.renderArtifact())
 	m.viewport.GotoTop()
+}
+
+// EnterEditMode opens the metadata form for the current artifact.
+func (m *Model) EnterEditMode() {
+	if m.artifact == nil {
+		return
+	}
+	m.metaForm = BuildMetadataForm(m.artifact, m.repo, m.width, m.height)
+	m.mode = ModeEditMeta
 }
 
 // ClearArtifact resets the detail panel to show no artifact (#11).
@@ -145,6 +155,8 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 	case FormSubmitMsg:
 		result := m.metaForm.Result()
 		if ApplyFormResult(m.artifact, result, m.repo) {
+			// Auto-set updated timestamp.
+			setFieldOnNode(m.artifact, "updated", time.Now().Format("2006-01-02"))
 			if err := m.repo.WriteArtifact(m.artifact); err != nil {
 				m.mode = ModeView
 				m.viewport.SetContent(m.renderArtifact())
@@ -172,6 +184,7 @@ func (m Model) updateEditBody(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
 			m.artifact.Body = m.bodyEditor.Value()
+			setFieldOnNode(m.artifact, "updated", time.Now().Format("2006-01-02"))
 			if err := m.repo.WriteArtifact(m.artifact); err != nil {
 				m.mode = ModeView
 				m.viewport.SetContent(m.renderArtifact())
@@ -355,9 +368,6 @@ func (m Model) renderArtifact() string {
 
 	if tags := art.Tags(); len(tags) > 0 {
 		writeListField("Tags", tags)
-	}
-	if owners := art.Owners(); len(owners) > 0 {
-		writeListField("Owners", owners)
 	}
 
 	if art.Body != "" {

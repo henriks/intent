@@ -2,6 +2,7 @@ package detail
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -19,6 +20,14 @@ import (
 
 // FormSubmitMsg is sent when the user submits the form.
 type FormSubmitMsg struct{}
+
+// FormMode distinguishes editing an existing artifact from creating a new one.
+type FormMode int
+
+const (
+	FormModeEdit   FormMode = iota // editing existing artifact (skips id, type)
+	FormModeCreate                 // creating new artifact (includes id field)
+)
 
 // FormResult holds current values for each editable field.
 type FormResult struct {
@@ -40,9 +49,9 @@ type formField struct {
 	Name      string
 	Label     string
 	Kind      fieldKind
-	Hint      string   // description text (e.g. ref hints)
-	Category  string   // "identity", "content", "refs", "metadata"
-	LayoutRow int      // fields with the same LayoutRow render side-by-side
+	Hint      string // description text (e.g. ref hints)
+	Category  string // "identity", "content", "refs", "metadata"
+	LayoutRow int    // fields with the same LayoutRow render side-by-side
 
 	// Editing state (only one is active based on Kind).
 	Input    textinput.Model
@@ -54,16 +63,24 @@ type formField struct {
 	ValuePtr *string
 	IsList   bool
 	ZoneID   string
+
+	// Autocomplete for ref fields.
+	Completions         []string // all available IDs
+	filteredCompletions []string // filtered by current input
+	completionIdx       int     // -1 = no selection
 }
 
 // MetadataForm is a custom form model with column layout and mouse support.
 type MetadataForm struct {
-	fields []formField
-	cursor int
-	width  int
-	height int
-	prefix string // zone ID prefix
-	offset int    // scroll offset for viewport
+	fields   []formField
+	cursor   int
+	width    int
+	height   int
+	prefix   string // zone ID prefix
+	offset   int    // scroll offset for viewport
+	mode     FormMode
+	idEdited bool               // creation mode: tracks if user manually edited the ID
+	artType  model.ArtifactType // creation mode: for ID prefix derivation
 }
 
 // BuildMetadataForm constructs a MetadataForm for editing an artifact's metadata.
@@ -72,117 +89,13 @@ func BuildMetadataForm(art *model.Artifact, r *repo.Repository, width, height in
 	schemaFields := schema.ForType(art.Type)
 
 	var fields []formField
-	rowCounter := 0
-
 	for _, fd := range schemaFields {
-		if fd.Name == "id" || fd.Name == "type" {
+		if fd.Name == "id" || fd.Name == "type" || fd.Name == "created" || fd.Name == "updated" {
 			continue
 		}
-
-		f := formField{
-			Name:   fd.Name,
-			Label:  fd.Name,
-			ZoneID: prefix + fd.Name,
-		}
-
-		// Categorize and set layout row.
-		switch {
-		case isIdentityField(fd.Name):
-			f.Category = "identity"
-		case fd.Type == schema.IDRef || fd.Type == schema.IDRefList:
-			f.Category = "refs"
-			f.Hint = refHint(r, fd)
-		case isMetadataField(fd.Name):
-			f.Category = "metadata"
-		default:
-			f.Category = "content"
-		}
-
-		// Build the field based on schema type.
-		switch fd.Type {
-		case schema.Enum:
-			f.Kind = fieldEnum
-			f.EnumOpts = fd.AllowedEnumValues
-			currentVal := art.GetString(fd.Name)
-			for i, v := range f.EnumOpts {
-				if v == currentVal {
-					f.EnumIdx = i
-					break
-				}
-			}
-			valPtr := new(string)
-			*valPtr = currentVal
-			f.ValuePtr = valPtr
-
-		case schema.Scalar:
-			currentVal := art.GetString(fd.Name)
-			valPtr := new(string)
-			*valPtr = currentVal
-			f.ValuePtr = valPtr
-
-			if isLongField(fd.Name) {
-				f.Kind = fieldTextArea
-				ta := textarea.New()
-				ta.SetValue(currentVal)
-				ta.SetWidth(width - 6)
-				ta.SetHeight(3)
-				ta.CharLimit = 0
-				f.TextArea = ta
-			} else {
-				f.Kind = fieldInput
-				ti := textinput.New()
-				ti.SetValue(currentVal)
-				ti.Width = width - 6
-				f.Input = ti
-			}
-
-		case schema.IDRef:
-			f.Kind = fieldInput
-			currentVal := art.GetString(fd.Name)
-			valPtr := new(string)
-			*valPtr = currentVal
-			f.ValuePtr = valPtr
-			ti := textinput.New()
-			ti.SetValue(currentVal)
-			ti.Width = width - 6
-			f.Input = ti
-
-		case schema.IDRefList:
-			f.Kind = fieldTextArea
-			f.IsList = true
-			currentList := art.GetStringList(fd.Name)
-			valPtr := new(string)
-			*valPtr = strings.Join(currentList, "\n")
-			f.ValuePtr = valPtr
-			f.Label = fd.Name + " (one per line)"
-			ta := textarea.New()
-			ta.SetValue(*valPtr)
-			ta.SetWidth(width - 6)
-			ta.SetHeight(3)
-			ta.CharLimit = 0
-			f.TextArea = ta
-
-		case schema.StringList:
-			f.Kind = fieldTextArea
-			f.IsList = true
-			currentList := art.GetStringList(fd.Name)
-			valPtr := new(string)
-			*valPtr = strings.Join(currentList, "\n")
-			f.ValuePtr = valPtr
-			f.Label = fd.Name + " (one per line)"
-			ta := textarea.New()
-			ta.SetValue(*valPtr)
-			ta.SetWidth(width - 6)
-			ta.SetHeight(3)
-			ta.CharLimit = 0
-			f.TextArea = ta
-		}
-
-		fields = append(fields, f)
-		rowCounter++
+		fields = append(fields, buildField(fd, art, r, width, prefix))
 	}
 
-	// Assign layout rows for column grouping.
 	assignLayoutRows(fields)
 
 	m := MetadataForm{
@@ -190,14 +103,174 @@ func BuildMetadataForm(art *model.Artifact, r *repo.Repository, width, height in
 		width:  width,
 		height: height,
 		prefix: prefix,
+		mode:   FormModeEdit,
 	}
 
-	// Focus the first field.
 	if len(m.fields) > 0 {
 		m.focusField(0)
 	}
 
 	return m
+}
+
+// BuildCreationForm constructs a MetadataForm for creating a new artifact.
+// It includes the id field (editable) and pre-populates sensible defaults.
+func BuildCreationForm(artType model.ArtifactType, r *repo.Repository, width, height int) MetadataForm {
+	prefix := zone.NewPrefix()
+	schemaFields := schema.ForType(artType)
+
+	// Seed artifact with defaults so field builders can read current values.
+	seed := &model.Artifact{
+		Type:   artType,
+		Status: model.StatusDraft,
+		Metadata: map[string]any{
+			"status": "draft",
+		},
+	}
+
+	// Build fields with title before id (id auto-derives from title).
+	var fields []formField
+	var idField *formField
+	for _, fd := range schemaFields {
+		if fd.Name == "type" || fd.Name == "created" || fd.Name == "updated" {
+			continue
+		}
+		f := buildField(fd, seed, r, width, prefix)
+		if fd.Name == "id" {
+			idField = &f
+			continue // insert after title
+		}
+		fields = append(fields, f)
+		if fd.Name == "title" && idField != nil {
+			fields = append(fields, *idField)
+			idField = nil
+		}
+	}
+
+	assignLayoutRows(fields)
+
+	m := MetadataForm{
+		fields:  fields,
+		width:   width,
+		height:  height,
+		prefix:  prefix,
+		mode:    FormModeCreate,
+		artType: artType,
+	}
+
+	if len(m.fields) > 0 {
+		m.focusField(0)
+	}
+
+	return m
+}
+
+// buildField creates a formField from a schema field definition and an artifact's current values.
+func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, width int, prefix string) formField {
+	f := formField{
+		Name:   fd.Name,
+		Label:  fd.Name,
+		ZoneID: prefix + fd.Name,
+	}
+
+	// Categorize.
+	switch {
+	case isIdentityField(fd.Name):
+		f.Category = "identity"
+	case fd.Type == schema.IDRef || fd.Type == schema.IDRefList:
+		f.Category = "refs"
+		f.Hint = refHint(r, fd)
+	case isMetadataField(fd.Name):
+		f.Category = "metadata"
+	default:
+		f.Category = "content"
+	}
+
+	// Build the field based on schema type.
+	switch fd.Type {
+	case schema.Enum:
+		f.Kind = fieldEnum
+		f.EnumOpts = fd.AllowedEnumValues
+		currentVal := art.GetString(fd.Name)
+		for i, v := range f.EnumOpts {
+			if v == currentVal {
+				f.EnumIdx = i
+				break
+			}
+		}
+		valPtr := new(string)
+		*valPtr = currentVal
+		f.ValuePtr = valPtr
+
+	case schema.Scalar:
+		currentVal := art.GetString(fd.Name)
+		valPtr := new(string)
+		*valPtr = currentVal
+		f.ValuePtr = valPtr
+
+		if isLongField(fd.Name) {
+			f.Kind = fieldTextArea
+			ta := textarea.New()
+			ta.SetValue(currentVal)
+			ta.SetWidth(width - 6)
+			ta.SetHeight(3)
+			ta.CharLimit = 0
+			f.TextArea = ta
+		} else {
+			f.Kind = fieldInput
+			ti := textinput.New()
+			ti.SetValue(currentVal)
+			ti.Width = width - 6
+			f.Input = ti
+		}
+
+	case schema.IDRef:
+		f.Kind = fieldInput
+		currentVal := art.GetString(fd.Name)
+		valPtr := new(string)
+		*valPtr = currentVal
+		f.ValuePtr = valPtr
+		ti := textinput.New()
+		ti.SetValue(currentVal)
+		ti.Width = width - 6
+		f.Input = ti
+		f.Completions = refCompletions(r, fd)
+		f.completionIdx = -1
+
+	case schema.IDRefList:
+		f.Kind = fieldTextArea
+		f.IsList = true
+		currentList := art.GetStringList(fd.Name)
+		valPtr := new(string)
+		*valPtr = strings.Join(currentList, "\n")
+		f.ValuePtr = valPtr
+		f.Label = fd.Name + " (one per line)"
+		ta := textarea.New()
+		ta.SetValue(*valPtr)
+		ta.SetWidth(width - 6)
+		ta.SetHeight(3)
+		ta.CharLimit = 0
+		f.TextArea = ta
+		f.Completions = refCompletions(r, fd)
+		f.completionIdx = -1
+
+	case schema.StringList:
+		f.Kind = fieldTextArea
+		f.IsList = true
+		currentList := art.GetStringList(fd.Name)
+		valPtr := new(string)
+		*valPtr = strings.Join(currentList, "\n")
+		f.ValuePtr = valPtr
+		f.Label = fd.Name + " (one per line)"
+		ta := textarea.New()
+		ta.SetValue(*valPtr)
+		ta.SetWidth(width - 6)
+		ta.SetHeight(3)
+		ta.CharLimit = 0
+		f.TextArea = ta
+	}
+
+	return f
 }
 
 // assignLayoutRows groups short fields on the same row for column rendering.
@@ -252,7 +325,7 @@ func isShortLayoutField(name string) bool {
 
 func isPairableMetadataField(name string) bool {
 	switch name {
-	case "tags", "owners", "aliases":
+	case "tags", "aliases":
 		return true
 	}
 	return false
@@ -268,6 +341,8 @@ func (m *MetadataForm) focusField(idx int) {
 		case fieldTextArea:
 			f.TextArea.Blur()
 		}
+		f.filteredCompletions = nil
+		f.completionIdx = -1
 	}
 
 	m.cursor = idx
@@ -276,6 +351,11 @@ func (m *MetadataForm) focusField(idx int) {
 		switch f.Kind {
 		case fieldInput:
 			f.Input.Focus()
+			// Initialize autocomplete for ref fields.
+			if len(f.Completions) > 0 {
+				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
+				f.completionIdx = -1
+			}
 		case fieldTextArea:
 			f.TextArea.Focus()
 		}
@@ -352,6 +432,39 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 				// Don't forward other keys to enum fields.
 				return m, nil
 			}
+
+			// Handle autocomplete for ref fields with completions.
+			if f.Kind == fieldInput && len(f.Completions) > 0 {
+				switch {
+				case key.Matches(msg, key.NewBinding(key.WithKeys("up", "ctrl+p"))):
+					if len(f.filteredCompletions) > 0 {
+						if f.completionIdx > 0 {
+							f.completionIdx--
+						} else {
+							f.completionIdx = len(f.filteredCompletions) - 1
+						}
+						return m, nil
+					}
+				case key.Matches(msg, key.NewBinding(key.WithKeys("down", "ctrl+n"))):
+					if len(f.filteredCompletions) > 0 {
+						if f.completionIdx < len(f.filteredCompletions)-1 {
+							f.completionIdx++
+						} else {
+							f.completionIdx = 0
+						}
+						return m, nil
+					}
+				case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
+					if f.completionIdx >= 0 && f.completionIdx < len(f.filteredCompletions) {
+						selected := f.filteredCompletions[f.completionIdx]
+						f.Input.SetValue(selected)
+						*f.ValuePtr = selected
+						f.filteredCompletions = nil
+						f.completionIdx = -1
+						return m, nil
+					}
+				}
+			}
 		}
 	}
 
@@ -362,6 +475,26 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		switch f.Kind {
 		case fieldInput:
 			f.Input, cmd = f.Input.Update(msg)
+			// Auto-derive ID from title in creation mode.
+			if m.mode == FormModeCreate {
+				if f.Name == "title" && !m.idEdited {
+					derived := deriveID(m.artType, f.Input.Value())
+					for j := range m.fields {
+						if m.fields[j].Name == "id" {
+							m.fields[j].Input.SetValue(derived)
+							*m.fields[j].ValuePtr = derived
+							break
+						}
+					}
+				} else if f.Name == "id" {
+					m.idEdited = true
+				}
+			}
+			// Update autocomplete for ref fields.
+			if len(f.Completions) > 0 {
+				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
+				f.completionIdx = -1
+			}
 		case fieldTextArea:
 			f.TextArea, cmd = f.TextArea.Update(msg)
 		}
@@ -471,7 +604,11 @@ func (m MetadataForm) View() string {
 
 	// Footer hint.
 	b.WriteString("\n")
-	b.WriteString(labelStyle.Render("Tab: next  S-Tab: prev  Ctrl+S: save  Esc: cancel"))
+	if m.mode == FormModeCreate {
+		b.WriteString(labelStyle.Render("Tab: next  S-Tab: prev  Ctrl+S: create  Esc: cancel"))
+	} else {
+		b.WriteString(labelStyle.Render("Tab: next  S-Tab: prev  Ctrl+S: save  Esc: cancel"))
+	}
 
 	return b.String()
 }
@@ -515,12 +652,41 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 
 	case fieldInput:
 		b.WriteString(ls.Render(f.Label + ":"))
-		if f.Hint != "" {
+		if f.Hint != "" && !focused {
 			b.WriteString(" " + lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Italic(true).Render(f.Hint))
 		}
 		b.WriteString("\n")
 		if focused {
 			b.WriteString(f.Input.View())
+			// Render autocomplete dropdown for ref fields.
+			if len(f.filteredCompletions) > 0 {
+				b.WriteString("\n")
+				maxShow := 6
+				if len(f.filteredCompletions) < maxShow {
+					maxShow = len(f.filteredCompletions)
+				}
+				for i := 0; i < maxShow; i++ {
+					c := f.filteredCompletions[i]
+					if i == f.completionIdx {
+						b.WriteString(lipgloss.NewStyle().
+							Background(tuistyles.ColorFeature).
+							Foreground(lipgloss.Color("#000000")).
+							Render(" "+c+" "))
+					} else {
+						b.WriteString(lipgloss.NewStyle().
+							Foreground(tuistyles.ColorMuted).
+							Render("  "+c))
+					}
+					if i < maxShow-1 {
+						b.WriteString("\n")
+					}
+				}
+				if len(f.filteredCompletions) > maxShow {
+					b.WriteString("\n" + lipgloss.NewStyle().
+						Foreground(tuistyles.ColorMuted).Italic(true).
+						Render(fmt.Sprintf("  ...%d more", len(f.filteredCompletions)-maxShow)))
+				}
+			}
 		} else {
 			val := f.Input.Value()
 			if val == "" {
@@ -552,6 +718,68 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 	}
 
 	return b.String()
+}
+
+// SetFieldValue programmatically sets a field's value by name.
+func (m *MetadataForm) SetFieldValue(name, value string) {
+	for i := range m.fields {
+		if m.fields[i].Name == name {
+			f := &m.fields[i]
+			switch f.Kind {
+			case fieldInput:
+				f.Input.SetValue(value)
+			case fieldTextArea:
+				f.TextArea.SetValue(value)
+			case fieldEnum:
+				for j, opt := range f.EnumOpts {
+					if opt == value {
+						f.EnumIdx = j
+						break
+					}
+				}
+			}
+			*f.ValuePtr = value
+			return
+		}
+	}
+}
+
+// Mode returns the form's mode (edit or create).
+func (m MetadataForm) Mode() FormMode {
+	return m.mode
+}
+
+// ID prefix mapping for auto-derivation.
+var typePrefixes = map[model.ArtifactType]string{
+	model.TypeFeature:   "FEAT",
+	model.TypeConcept:   "CON",
+	model.TypeScenario:  "SCN",
+	model.TypeNote:      "NOTE",
+	model.TypeInvariant: "INV",
+}
+
+// deriveID generates an ID from the title: PREFIX-lowercased-hyphenated-words.
+func deriveID(artType model.ArtifactType, title string) string {
+	prefix := typePrefixes[artType]
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return prefix + "-"
+	}
+
+	re := regexp.MustCompile(`[^a-zA-Z0-9\s-]+`)
+	slug := re.ReplaceAllString(title, "")
+	slug = strings.ToLower(strings.TrimSpace(slug))
+
+	reSpaces := regexp.MustCompile(`[\s-]+`)
+	slug = reSpaces.ReplaceAllString(slug, "-")
+	slug = strings.Trim(slug, "-")
+
+	if len(slug) > 50 {
+		slug = slug[:50]
+		slug = strings.TrimRight(slug, "-")
+	}
+
+	return prefix + "-" + slug
 }
 
 // ApplyFormResult applies the form values back to the artifact.
@@ -586,7 +814,7 @@ func ApplyFormResult(art *model.Artifact, result *FormResult, r *repo.Repository
 
 func isIdentityField(name string) bool {
 	switch name {
-	case "title", "status", "created", "updated":
+	case "id", "title", "status", "created", "updated":
 		return true
 	}
 	return false
@@ -594,7 +822,7 @@ func isIdentityField(name string) bool {
 
 func isMetadataField(name string) bool {
 	switch name {
-	case "tags", "owners", "aliases":
+	case "tags", "aliases":
 		return true
 	}
 	return false
@@ -609,17 +837,12 @@ func isLongField(name string) bool {
 }
 
 func refHint(r *repo.Repository, fd schema.FieldDef) string {
-	if len(fd.AllowedTargetTypes) == 0 {
-		return ""
-	}
-	var ids []string
-	for _, t := range fd.AllowedTargetTypes {
-		for _, art := range r.ListByType(t) {
-			ids = append(ids, art.ID)
-		}
-	}
+	ids := refCompletions(r, fd)
 	if len(ids) == 0 {
-		return "(no matching artifacts)"
+		if len(fd.AllowedTargetTypes) > 0 {
+			return "(no matching artifacts)"
+		}
+		return ""
 	}
 	const maxShow = 8
 	hint := "Available: " + strings.Join(ids[:min(len(ids), maxShow)], ", ")
@@ -627,6 +850,35 @@ func refHint(r *repo.Repository, fd schema.FieldDef) string {
 		hint += "..."
 	}
 	return hint
+}
+
+// refCompletions returns all IDs of artifacts matching the allowed target types.
+func refCompletions(r *repo.Repository, fd schema.FieldDef) []string {
+	if len(fd.AllowedTargetTypes) == 0 {
+		return nil
+	}
+	var ids []string
+	for _, t := range fd.AllowedTargetTypes {
+		for _, art := range r.ListByType(t) {
+			ids = append(ids, art.ID)
+		}
+	}
+	return ids
+}
+
+// filterCompletions returns completions matching the given prefix (case-insensitive).
+func filterCompletions(completions []string, prefix string) []string {
+	if prefix == "" {
+		return completions
+	}
+	lower := strings.ToLower(prefix)
+	var result []string
+	for _, c := range completions {
+		if strings.Contains(strings.ToLower(c), lower) {
+			result = append(result, c)
+		}
+	}
+	return result
 }
 
 func min(a, b int) int {

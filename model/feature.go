@@ -10,6 +10,5 @@ func (a *Artifact) SpecifiedBy() []string  { return a.GetStringList("specified_b
 func (a *Artifact) Notes() []string        { return a.GetStringList("notes") }
 func (a *Artifact) Supersedes() string     { return a.GetString("supersedes") }
 func (a *Artifact) Tags() []string         { return a.GetStringList("tags") }
-func (a *Artifact) Owners() []string       { return a.GetStringList("owners") }
 func (a *Artifact) Created() string        { return a.GetString("created") }
 func (a *Artifact) Updated() string        { return a.GetString("updated") }
