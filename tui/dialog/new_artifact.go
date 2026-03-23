@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/parser"
 	"github.com/hsaksela/intent/repo"
@@ -77,7 +77,7 @@ func (m NewArtifactModel) Init() tea.Cmd {
 
 func (m NewArtifactModel) Update(msg tea.Msg) (NewArtifactModel, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if key.Matches(msg, key.NewBinding(key.WithKeys("esc"))) {
 			return m, func() tea.Msg { return CancelMsg{} }
 		}
@@ -100,7 +100,7 @@ func (m NewArtifactModel) Update(msg tea.Msg) (NewArtifactModel, tea.Cmd) {
 	return m, nil
 }
 
-func (m NewArtifactModel) updateTypeStep(msg tea.KeyMsg) (NewArtifactModel, tea.Cmd) {
+func (m NewArtifactModel) updateTypeStep(msg tea.KeyPressMsg) (NewArtifactModel, tea.Cmd) {
 	switch {
 	case key.Matches(msg, key.NewBinding(key.WithKeys("up", "k"))):
 		if m.typeCursor > 0 {

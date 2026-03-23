@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/schema"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 func TestMain(m *testing.M) {
@@ -607,15 +607,15 @@ func fieldIndex(form *MetadataForm, name string) int {
 }
 
 // helper: simulate a key press and return the updated form.
-func pressKey(form MetadataForm, keyType tea.KeyType) MetadataForm {
-	msg := tea.KeyMsg(tea.Key{Type: keyType})
+func pressKey(form MetadataForm, code rune) MetadataForm {
+	msg := tea.KeyPressMsg(tea.Key{Code: code})
 	form, _ = form.Update(msg)
 	return form
 }
 
 // helper: simulate typing a rune.
 func pressRune(form MetadataForm, r rune) MetadataForm {
-	msg := tea.KeyMsg(tea.Key{Type: tea.KeyRunes, Runes: []rune{r}})
+	msg := tea.KeyPressMsg(tea.Key{Text: string(r)})
 	form, _ = form.Update(msg)
 	return form
 }
@@ -760,14 +760,9 @@ func TestInteraction_CompletionsReappearAfterBlinkEvent(t *testing.T) {
 	f = &form.fields[idx]
 	t.Logf("after accept: value=%q, filtered=%d", f.Input.Value(), len(f.filteredCompletions))
 
-	// Simulate a cursor blink message being forwarded.
-	// Blink events are not KeyMsg, so they skip our key handling and go
-	// straight to the forwarding section.
-	blinkMsg := f.Input.Cursor.BlinkCmd()
-	if blinkMsg != nil {
-		bm := blinkMsg()
-		form, _ = form.Update(bm)
-	}
+	// Simulate a non-key event being forwarded (exercises the forwarding section
+	// which re-filters completions).
+	form, _ = form.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 
 	f = &form.fields[idx]
 	t.Logf("after blink: value=%q, filtered=%d, completionIdx=%d",

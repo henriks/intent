@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 // SelectArtifactMsg is sent when the user selects an artifact node.
@@ -92,8 +92,8 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.MouseMsg:
-		if msg.Type == tea.MouseLeft {
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
 			// Check which visible node was clicked.
 			for i := m.offset; i < m.offset+m.height && i < len(m.flatView); i++ {
 				zoneID := fmt.Sprintf("%stree-%d", m.prefix, i)
@@ -114,7 +114,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, treeKeys.Up):
 			if m.cursor > 0 {

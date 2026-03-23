@@ -3,7 +3,7 @@ package statusbar
 import (
 	"fmt"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
 )
 

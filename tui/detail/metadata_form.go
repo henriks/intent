@@ -5,17 +5,17 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/parser"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/schema"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 // FormSubmitMsg is sent when the user submits the form.
@@ -220,7 +220,7 @@ func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, wid
 			f.Kind = fieldInput
 			ti := textinput.New()
 			ti.SetValue(currentVal)
-			ti.Width = width - 6
+			ti.SetWidth(width - 6)
 			f.Input = ti
 		}
 
@@ -232,7 +232,7 @@ func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, wid
 		f.ValuePtr = valPtr
 		ti := textinput.New()
 		ti.SetValue(currentVal)
-		ti.Width = width - 6
+		ti.SetWidth(width - 6)
 		f.Input = ti
 		f.Completions = refCompletions(r, fd)
 		f.completionIdx = -1
@@ -370,19 +370,16 @@ func (m *MetadataForm) focusField(idx int) {
 	}
 }
 
-// Init returns the initial command (cursor blink).
+// Init returns the initial command.
 func (m MetadataForm) Init() tea.Cmd {
-	if len(m.fields) > 0 && m.fields[0].Kind == fieldInput {
-		return m.fields[0].Input.Cursor.BlinkCmd()
-	}
 	return nil
 }
 
 // Update handles keyboard/mouse input.
 func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.MouseMsg:
-		if msg.Type == tea.MouseLeft {
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
 			for i := range m.fields {
 				if zone.Get(m.fields[i].ZoneID).InBounds(msg) {
 					m.focusField(i)
@@ -392,7 +389,7 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// Check if current field has an active autocomplete dropdown.
 		hasCompletions := false
 		if m.cursor >= 0 && m.cursor < len(m.fields) {

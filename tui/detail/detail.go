@@ -4,11 +4,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
@@ -47,7 +47,7 @@ type Model struct {
 
 // New creates a detail panel.
 func New(r *repo.Repository, width, height int) Model {
-	vp := viewport.New(width, height)
+	vp := viewport.New(viewport.WithWidth(width), viewport.WithHeight(height))
 	return Model{
 		repo:     r,
 		viewport: vp,
@@ -83,8 +83,8 @@ func (m *Model) ClearArtifact() {
 func (m *Model) SetSize(w, h int) {
 	m.width = w
 	m.height = h
-	m.viewport.Width = w
-	m.viewport.Height = h
+	m.viewport.SetWidth(w)
+	m.viewport.SetHeight(h)
 	if m.artifact != nil && m.mode == ModeView {
 		m.viewport.SetContent(m.renderArtifact())
 	}
@@ -115,7 +115,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("e"))):
 			if m.artifact == nil {
@@ -146,7 +146,7 @@ func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 
 func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if key.Matches(msg, key.NewBinding(key.WithKeys("esc"))) {
 			m.mode = ModeView
 			m.viewport.SetContent(m.renderArtifact())
@@ -176,7 +176,7 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 
 func (m Model) updateEditBody(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
 			m.mode = ModeView

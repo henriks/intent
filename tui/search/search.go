@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	tuistyles "github.com/hsaksela/intent/tui/styles"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 // NavigateMsg is sent when the user selects a search result.
@@ -37,7 +37,7 @@ func New(r *repo.Repository, width, height int) Model {
 	ti := textinput.New()
 	ti.Placeholder = "Search by ID or title..."
 	ti.Focus()
-	ti.Width = width - 4
+	ti.SetWidth(width - 4)
 
 	return Model{
 		input:  ti,
@@ -66,8 +66,8 @@ func (m Model) maxVisible() int {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.MouseMsg:
-		if msg.Type == tea.MouseLeft {
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
 			for i := m.offset; i < len(m.results); i++ {
 				zoneID := fmt.Sprintf("%ssearch-%d", m.prefix, i)
 				if zone.Get(zoneID).InBounds(msg) {
@@ -77,7 +77,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 		return m, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
 			return m, func() tea.Msg { return CloseMsg{} }

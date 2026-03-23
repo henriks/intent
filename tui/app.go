@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/tui/detail"
 	"github.com/hsaksela/intent/tui/dialog"
@@ -17,7 +17,7 @@ import (
 	"github.com/hsaksela/intent/tui/styles"
 	"github.com/hsaksela/intent/tui/tree"
 	"github.com/hsaksela/intent/tui/validation"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 // Focus identifies which panel has input focus.
@@ -217,7 +217,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// If help overlay is open, any key dismisses it.
 	if a.helpOpen {
-		if _, ok := msg.(tea.KeyMsg); ok {
+		if _, ok := msg.(tea.KeyPressMsg); ok {
 			a.helpOpen = false
 			a.updateStatusBarMode()
 			return a, nil
@@ -233,9 +233,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.updateStatusBarMode()
 		return a, nil
 
-	case tea.MouseMsg:
+	case tea.MouseClickMsg:
 		// Panel focus switching via mouse click.
-		if msg.Type == tea.MouseLeft {
+		if msg.Button == tea.MouseLeft {
 			if zone.Get("panel-tree").InBounds(msg) && a.focus != FocusTree {
 				a.focus = FocusTree
 				a.updateStatusBarMode()
@@ -266,7 +266,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, cmd
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// Don't intercept keys when detail is in edit mode.
 		if a.focus == FocusDetail && a.detail.Mode() != detail.ModeView {
 			var cmd tea.Cmd
@@ -423,16 +423,22 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-func (a App) View() string {
+func (a App) View() tea.View {
 	if !a.ready {
-		return "Loading..."
+		v := tea.NewView("Loading...")
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
 	}
 
 	// #15: Guard narrow terminal dimensions.
 	if a.width < minTerminalWidth || a.height < minTerminalHeight {
-		return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center,
+		v := tea.NewView(lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center,
 			lipgloss.NewStyle().Foreground(styles.ColorMuted).
-				Render("Terminal too small\nMinimum: 40x12"))
+				Render("Terminal too small\nMinimum: 40x12")))
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
 	}
 
 	treeWidth := a.treeWidth()
@@ -532,7 +538,10 @@ func (a App) View() string {
 	top := lipgloss.JoinHorizontal(lipgloss.Top, treeView, rightView)
 	statusView := a.statusBar.View()
 
-	return zone.Scan(lipgloss.JoinVertical(lipgloss.Left, top, statusView))
+	v := tea.NewView(zone.Scan(lipgloss.JoinVertical(lipgloss.Left, top, statusView)))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
 }
 
 func (a *App) relayout() {

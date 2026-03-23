@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/tui"
-	zone "github.com/lrstanley/bubblezone"
+	zone "github.com/lrstanley/bubblezone/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +19,7 @@ var tuiCmd = &cobra.Command{
 		r := openOrInitRepo()
 		app := tui.NewApp(r)
 
-		p := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion())
+		p := tea.NewProgram(app)
 		if _, err := p.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(ExitInternalError)
