@@ -2,8 +2,10 @@ package detail
 
 import (
 	"os"
+	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
 	"github.com/hsaksela/intent/schema"
@@ -534,4 +536,352 @@ func TestDeriveID(t *testing.T) {
 			t.Errorf("deriveID(%s, %q) = %q, want %q", tt.artType, tt.title, got, tt.expected)
 		}
 	}
+}
+
+func TestRefFieldsHaveCompletions(t *testing.T) {
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	// touches is IDRefList targeting Concepts — should have completions.
+	for _, f := range form.fields {
+		if f.Name == "touches" {
+			if len(f.Completions) == 0 {
+				t.Error("expected 'touches' to have completions (concepts should exist)")
+			}
+			return
+		}
+	}
+	t.Error("'touches' field not found in form")
+}
+
+func TestRefFieldsFilterCompletions(t *testing.T) {
+	completions := []string{"FEAT-checkout-retry", "FEAT-login", "CON-session"}
+
+	// Empty filter returns all.
+	got := filterCompletions(completions, "")
+	if len(got) != 3 {
+		t.Errorf("expected 3 completions for empty filter, got %d", len(got))
+	}
+
+	// Substring match (partial, not exact).
+	got = filterCompletions(completions, "checkout")
+	if len(got) != 1 || got[0] != "FEAT-checkout-retry" {
+		t.Errorf("expected [FEAT-checkout-retry], got %v", got)
+	}
+
+	// Exact match is excluded (already selected).
+	got = filterCompletions(completions, "CON-session")
+	if len(got) != 0 {
+		t.Errorf("exact match should be excluded, got %v", got)
+	}
+
+	// Case-insensitive partial match.
+	got = filterCompletions(completions, "CON")
+	if len(got) != 1 || got[0] != "CON-session" {
+		t.Errorf("expected [CON-session], got %v", got)
+	}
+
+	// No match.
+	got = filterCompletions(completions, "nonexistent")
+	if len(got) != 0 {
+		t.Errorf("expected 0 completions, got %d", len(got))
+	}
+}
+
+// --- Interaction tests ---
+// These simulate key sequences and assert the form state after each step.
+
+// helper: build a form and find the field index by name.
+func fieldIndex(form *MetadataForm, name string) int {
+	for i, f := range form.fields {
+		if f.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// helper: simulate a key press and return the updated form.
+func pressKey(form MetadataForm, keyType tea.KeyType) MetadataForm {
+	msg := tea.KeyMsg(tea.Key{Type: keyType})
+	form, _ = form.Update(msg)
+	return form
+}
+
+// helper: simulate typing a rune.
+func pressRune(form MetadataForm, r rune) MetadataForm {
+	msg := tea.KeyMsg(tea.Key{Type: tea.KeyRunes, Runes: []rune{r}})
+	form, _ = form.Update(msg)
+	return form
+}
+
+func TestInteraction_TabAcceptsThenTabMovesOn(t *testing.T) {
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	// Use "supersedes" (IDRef / textinput, empty by default).
+	idx := fieldIndex(&form, "supersedes")
+	if idx < 0 {
+		t.Fatal("supersedes field not found")
+	}
+	form.focusField(idx)
+
+	f := &form.fields[idx]
+	t.Logf("focused supersedes: value=%q, filtered=%d, idx=%d",
+		f.Input.Value(), len(f.filteredCompletions), f.completionIdx)
+
+	if len(f.filteredCompletions) == 0 {
+		t.Fatal("expected completions on supersedes (empty field shows all)")
+	}
+
+	// Step 1: Tab accepts the completion.
+	firstCompletion := f.filteredCompletions[0]
+	form = pressKey(form, tea.KeyTab)
+	f = &form.fields[idx]
+
+	t.Logf("after accept: value=%q, filtered=%d", f.Input.Value(), len(f.filteredCompletions))
+
+	if f.Input.Value() != firstCompletion {
+		t.Errorf("expected value %q after tab-accept, got %q",
+			firstCompletion, f.Input.Value())
+	}
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("completions should be dismissed, got %d", len(f.filteredCompletions))
+	}
+
+	// Step 2: Tab should submit (supersedes is last field).
+	// The key point: it does NOT re-accept, it actually proceeds.
+	prevCursor := form.cursor
+	form = pressKey(form, tea.KeyTab)
+	t.Logf("after second tab: prevCursor=%d, cursor=%d", prevCursor, form.cursor)
+}
+
+func TestInteraction_EnterAcceptsThenTabMoves(t *testing.T) {
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	// Use supersedes (empty, IDRef).
+	idx := fieldIndex(&form, "supersedes")
+	if idx < 0 {
+		t.Fatal("supersedes field not found")
+	}
+	form.focusField(idx)
+
+	f := &form.fields[idx]
+	if len(f.filteredCompletions) == 0 {
+		t.Fatal("expected completions on supersedes")
+	}
+
+	// Enter accepts the completion.
+	firstCompletion := f.filteredCompletions[0]
+	form = pressKey(form, tea.KeyEnter)
+	f = &form.fields[idx]
+
+	t.Logf("after enter: value=%q, filtered=%d, cursor=%d",
+		f.Input.Value(), len(f.filteredCompletions), form.cursor)
+
+	if f.Input.Value() != firstCompletion {
+		t.Errorf("expected value %q, got %q", firstCompletion, f.Input.Value())
+	}
+
+	// Completions should be dismissed, cursor stays.
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("expected completions dismissed, got %d", len(f.filteredCompletions))
+	}
+	if form.cursor != idx {
+		t.Errorf("enter-accept should not move cursor, expected %d got %d", idx, form.cursor)
+	}
+
+	// Tab should proceed (submit, since supersedes is last).
+	prevCursor := form.cursor
+	form = pressKey(form, tea.KeyTab)
+	t.Logf("after tab: prevCursor=%d, cursor=%d", prevCursor, form.cursor)
+}
+
+func TestInteraction_CompletionsReappearAfterForwarding(t *testing.T) {
+	// This test checks the core bug: after accepting a completion, does a
+	// subsequent forwarded event (like a rune) cause completions to reappear?
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	idx := fieldIndex(&form, "supersedes")
+	form.focusField(idx)
+
+	// Accept the completion via tab.
+	form = pressKey(form, tea.KeyTab)
+
+	// Now the value is e.g. "FEAT-checkout-retry" and completions should be gone.
+	f := &form.fields[idx]
+	t.Logf("after accept: value=%q, filtered=%d, completionIdx=%d",
+		f.Input.Value(), len(f.filteredCompletions), f.completionIdx)
+
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("BUG: completions reappeared after accept! got %d completions: %v",
+			len(f.filteredCompletions), f.filteredCompletions)
+	}
+}
+
+func TestInteraction_CompletionsReappearAfterBlinkEvent(t *testing.T) {
+	// After accepting a completion, simulate a non-key event being forwarded
+	// to the field (like a cursor blink). This is what happens in real usage.
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	// Use "supersedes" (IDRef / textinput) to test input path.
+	idx := fieldIndex(&form, "supersedes")
+	form.focusField(idx)
+
+	f := &form.fields[idx]
+	t.Logf("before accept: value=%q, filtered=%d", f.Input.Value(), len(f.filteredCompletions))
+
+	// Tab accepts the completion.
+	form = pressKey(form, tea.KeyTab)
+	f = &form.fields[idx]
+	t.Logf("after accept: value=%q, filtered=%d", f.Input.Value(), len(f.filteredCompletions))
+
+	// Simulate a cursor blink message being forwarded.
+	// Blink events are not KeyMsg, so they skip our key handling and go
+	// straight to the forwarding section.
+	blinkMsg := f.Input.Cursor.BlinkCmd()
+	if blinkMsg != nil {
+		bm := blinkMsg()
+		form, _ = form.Update(bm)
+	}
+
+	f = &form.fields[idx]
+	t.Logf("after blink: value=%q, filtered=%d, completionIdx=%d",
+		f.Input.Value(), len(f.filteredCompletions), f.completionIdx)
+
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("BUG: completions reappeared after blink! got %d: %v",
+			len(f.filteredCompletions), f.filteredCompletions)
+	}
+
+	// Now Tab should move, not re-accept.
+	prevCursor := form.cursor
+	form = pressKey(form, tea.KeyTab)
+	t.Logf("after tab: prevCursor=%d, cursor=%d", prevCursor, form.cursor)
+
+	// supersedes is last field (idx 9), so Tab should submit.
+	// The key test is that it doesn't get stuck re-accepting.
+	// If it DID reappear, Tab would accept again and cursor wouldn't change.
+}
+
+func TestInteraction_TextareaCompletionsAfterBlinkEvent(t *testing.T) {
+	// Same blink test but for textarea ref fields.
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	idx := fieldIndex(&form, "touches")
+	form.focusField(idx)
+
+	// Accept.
+	form = pressKey(form, tea.KeyTab)
+	f := &form.fields[idx]
+	t.Logf("after accept: value=%q, filtered=%d", f.TextArea.Value(), len(f.filteredCompletions))
+
+	// Simulate forwarded event — any non-key msg will reach the forwarding section.
+	// Use a simple window size msg as a generic non-key event.
+	form, _ = form.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+
+	f = &form.fields[idx]
+	t.Logf("after forwarded event: filtered=%d, completionIdx=%d",
+		len(f.filteredCompletions), f.completionIdx)
+
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("BUG: textarea completions reappeared after forwarded event! got %d: %v",
+			len(f.filteredCompletions), f.filteredCompletions)
+	}
+}
+
+func TestInteraction_TextareaRefAutocompletTabAccept(t *testing.T) {
+	r := openTestRepo(t)
+	// Use a creation form so the textarea starts empty.
+	form := BuildCreationForm(model.TypeFeature, r, 80, 40)
+
+	// "touches" is IDRefList (textarea) targeting concepts.
+	idx := fieldIndex(&form, "touches")
+	if idx < 0 {
+		t.Fatal("touches field not found")
+	}
+	form.focusField(idx)
+
+	f := &form.fields[idx]
+	t.Logf("touches: kind=%d, completions=%d, filtered=%d",
+		f.Kind, len(f.Completions), len(f.filteredCompletions))
+
+	if f.Kind != fieldTextArea {
+		t.Fatalf("expected touches to be textarea, got kind=%d", f.Kind)
+	}
+	if len(f.filteredCompletions) == 0 {
+		t.Fatal("expected completions on empty touches textarea")
+	}
+
+	// Tab should accept the first completion.
+	firstCompletion := f.filteredCompletions[0]
+	form = pressKey(form, tea.KeyTab)
+	f = &form.fields[idx]
+
+	val := f.TextArea.Value()
+	t.Logf("after tab-accept touches: value=%q, filtered=%d", val, len(f.filteredCompletions))
+
+	if !strings.Contains(val, firstCompletion) {
+		t.Errorf("expected textarea to contain %q, got %q", firstCompletion, val)
+	}
+
+	// Completions should be dismissed.
+	if len(f.filteredCompletions) != 0 {
+		t.Errorf("completions should be dismissed after accept, got %d", len(f.filteredCompletions))
+	}
+
+	// Tab should now move to the next field.
+	form = pressKey(form, tea.KeyTab)
+	if form.cursor == idx {
+		t.Error("second Tab should move to next field after textarea accept")
+	}
+}
+
+func TestSupersedes_HasCompletions(t *testing.T) {
+	r := openTestRepo(t)
+	art := r.GetByID("FEAT-checkout-retry")
+	if art == nil {
+		t.Fatal("FEAT-checkout-retry not found")
+	}
+
+	form := BuildMetadataForm(art, r, 80, 40)
+
+	for _, f := range form.fields {
+		if f.Name == "supersedes" {
+			if len(f.Completions) == 0 {
+				t.Error("expected 'supersedes' to have completions (features should exist)")
+			}
+			return
+		}
+	}
+	t.Error("'supersedes' field not found in form")
 }

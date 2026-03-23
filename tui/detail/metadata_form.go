@@ -351,13 +351,21 @@ func (m *MetadataForm) focusField(idx int) {
 		switch f.Kind {
 		case fieldInput:
 			f.Input.Focus()
-			// Initialize autocomplete for ref fields.
 			if len(f.Completions) > 0 {
 				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
-				f.completionIdx = -1
+				if len(f.filteredCompletions) > 0 {
+					f.completionIdx = 0
+				}
 			}
 		case fieldTextArea:
 			f.TextArea.Focus()
+			if len(f.Completions) > 0 {
+				currentLine := getCurrentLine(&f.TextArea)
+				f.filteredCompletions = filterCompletions(f.Completions, currentLine)
+				if len(f.filteredCompletions) > 0 {
+					f.completionIdx = 0
+				}
+			}
 		}
 	}
 }
@@ -385,11 +393,25 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		// Check if current field has an active autocomplete dropdown.
+		hasCompletions := false
+		if m.cursor >= 0 && m.cursor < len(m.fields) {
+			f := &m.fields[m.cursor]
+			hasCompletions = len(f.Completions) > 0 && len(f.filteredCompletions) > 0
+		}
+
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("tab"))):
+			// Tab accepts a completion when the dropdown is open.
+			if hasCompletions {
+				f := &m.fields[m.cursor]
+				if f.completionIdx >= 0 && f.completionIdx < len(f.filteredCompletions) {
+					m.acceptCompletion(f)
+					return m, nil
+				}
+			}
 			next := m.cursor + 1
 			if next >= len(m.fields) {
-				// Submit on tab past last field.
 				m.syncValues()
 				return m, func() tea.Msg { return FormSubmitMsg{} }
 			}
@@ -405,11 +427,22 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
 			m.syncValues()
 			return m, func() tea.Msg { return FormSubmitMsg{} }
+
+		case key.Matches(msg, key.NewBinding(key.WithKeys("escape"))):
+			// Esc dismisses completions first; if no completions, pass through.
+			if hasCompletions {
+				f := &m.fields[m.cursor]
+				f.filteredCompletions = nil
+				f.completionIdx = -1
+				return m, nil
+			}
 		}
 
-		// For enum fields, handle left/right/enter to cycle options.
+		// Per-field key handling.
 		if m.cursor >= 0 && m.cursor < len(m.fields) {
 			f := &m.fields[m.cursor]
+
+			// Enum fields.
 			if f.Kind == fieldEnum {
 				switch {
 				case key.Matches(msg, key.NewBinding(key.WithKeys("left", "h"))):
@@ -429,38 +462,29 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 					*f.ValuePtr = f.EnumOpts[f.EnumIdx]
 					return m, nil
 				}
-				// Don't forward other keys to enum fields.
 				return m, nil
 			}
 
-			// Handle autocomplete for ref fields with completions.
-			if f.Kind == fieldInput && len(f.Completions) > 0 {
+			// Autocomplete navigation.
+			if hasCompletions {
 				switch {
-				case key.Matches(msg, key.NewBinding(key.WithKeys("up", "ctrl+p"))):
-					if len(f.filteredCompletions) > 0 {
-						if f.completionIdx > 0 {
-							f.completionIdx--
-						} else {
-							f.completionIdx = len(f.filteredCompletions) - 1
-						}
-						return m, nil
+				case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+p"))):
+					if f.completionIdx > 0 {
+						f.completionIdx--
+					} else {
+						f.completionIdx = len(f.filteredCompletions) - 1
 					}
-				case key.Matches(msg, key.NewBinding(key.WithKeys("down", "ctrl+n"))):
-					if len(f.filteredCompletions) > 0 {
-						if f.completionIdx < len(f.filteredCompletions)-1 {
-							f.completionIdx++
-						} else {
-							f.completionIdx = 0
-						}
-						return m, nil
+					return m, nil
+				case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+n"))):
+					if f.completionIdx < len(f.filteredCompletions)-1 {
+						f.completionIdx++
+					} else {
+						f.completionIdx = 0
 					}
+					return m, nil
 				case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
-					if f.completionIdx >= 0 && f.completionIdx < len(f.filteredCompletions) {
-						selected := f.filteredCompletions[f.completionIdx]
-						f.Input.SetValue(selected)
-						*f.ValuePtr = selected
-						f.filteredCompletions = nil
-						f.completionIdx = -1
+					if f.completionIdx >= 0 {
+						m.acceptCompletion(f)
 						return m, nil
 					}
 				}
@@ -493,15 +517,45 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 			// Update autocomplete for ref fields.
 			if len(f.Completions) > 0 {
 				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
-				f.completionIdx = -1
+				if len(f.filteredCompletions) > 0 {
+					f.completionIdx = 0
+				} else {
+					f.completionIdx = -1
+				}
 			}
 		case fieldTextArea:
 			f.TextArea, cmd = f.TextArea.Update(msg)
+			// Update autocomplete for ref textarea fields.
+			if len(f.Completions) > 0 {
+				currentLine := getCurrentLine(&f.TextArea)
+				f.filteredCompletions = filterCompletions(f.Completions, currentLine)
+				if len(f.filteredCompletions) > 0 {
+					f.completionIdx = 0
+				} else {
+					f.completionIdx = -1
+				}
+			}
 		}
 		return m, cmd
 	}
 
 	return m, nil
+}
+
+// acceptCompletion inserts the selected completion into the field.
+func (m *MetadataForm) acceptCompletion(f *formField) {
+	if f.completionIdx < 0 || f.completionIdx >= len(f.filteredCompletions) {
+		return
+	}
+	selected := f.filteredCompletions[f.completionIdx]
+	if f.Kind == fieldInput {
+		f.Input.SetValue(selected)
+		*f.ValuePtr = selected
+	} else if f.Kind == fieldTextArea {
+		replaceCurrentLine(&f.TextArea, selected)
+	}
+	f.filteredCompletions = nil
+	f.completionIdx = -1
 }
 
 // syncValues reads current widget values back into ValuePtr.
@@ -661,31 +715,7 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 			// Render autocomplete dropdown for ref fields.
 			if len(f.filteredCompletions) > 0 {
 				b.WriteString("\n")
-				maxShow := 6
-				if len(f.filteredCompletions) < maxShow {
-					maxShow = len(f.filteredCompletions)
-				}
-				for i := 0; i < maxShow; i++ {
-					c := f.filteredCompletions[i]
-					if i == f.completionIdx {
-						b.WriteString(lipgloss.NewStyle().
-							Background(tuistyles.ColorFeature).
-							Foreground(lipgloss.Color("#000000")).
-							Render(" "+c+" "))
-					} else {
-						b.WriteString(lipgloss.NewStyle().
-							Foreground(tuistyles.ColorMuted).
-							Render("  "+c))
-					}
-					if i < maxShow-1 {
-						b.WriteString("\n")
-					}
-				}
-				if len(f.filteredCompletions) > maxShow {
-					b.WriteString("\n" + lipgloss.NewStyle().
-						Foreground(tuistyles.ColorMuted).Italic(true).
-						Render(fmt.Sprintf("  ...%d more", len(f.filteredCompletions)-maxShow)))
-				}
+				b.WriteString(renderCompletionDropdown(f.filteredCompletions, f.completionIdx))
 			}
 		} else {
 			val := f.Input.Value()
@@ -703,6 +733,11 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 		b.WriteString("\n")
 		if focused {
 			b.WriteString(f.TextArea.View())
+			// Render autocomplete dropdown for ref list fields.
+			if len(f.filteredCompletions) > 0 {
+				b.WriteString("\n")
+				b.WriteString(renderCompletionDropdown(f.filteredCompletions, f.completionIdx))
+			}
 		} else {
 			val := f.TextArea.Value()
 			if val == "" {
@@ -866,15 +901,76 @@ func refCompletions(r *repo.Repository, fd schema.FieldDef) []string {
 	return ids
 }
 
-// filterCompletions returns completions matching the given prefix (case-insensitive).
-func filterCompletions(completions []string, prefix string) []string {
-	if prefix == "" {
+// renderCompletionDropdown renders the autocomplete dropdown list.
+func renderCompletionDropdown(completions []string, selectedIdx int) string {
+	var b strings.Builder
+	maxShow := 6
+	if len(completions) < maxShow {
+		maxShow = len(completions)
+	}
+	for i := 0; i < maxShow; i++ {
+		c := completions[i]
+		if i == selectedIdx {
+			b.WriteString(lipgloss.NewStyle().
+				Background(tuistyles.ColorFeature).
+				Foreground(lipgloss.Color("#000000")).
+				Render(" "+c+" "))
+		} else {
+			b.WriteString(lipgloss.NewStyle().
+				Foreground(tuistyles.ColorMuted).
+				Render("  "+c))
+		}
+		if i < maxShow-1 {
+			b.WriteString("\n")
+		}
+	}
+	if len(completions) > maxShow {
+		b.WriteString("\n" + lipgloss.NewStyle().
+			Foreground(tuistyles.ColorMuted).Italic(true).
+			Render(fmt.Sprintf("  ...%d more", len(completions)-maxShow)))
+	}
+	b.WriteString("\n" + lipgloss.NewStyle().
+		Foreground(tuistyles.ColorMuted).Italic(true).
+		Render("  Tab/Enter: accept  Ctrl+N/P: navigate  Esc: dismiss"))
+	return b.String()
+}
+
+// getCurrentLine returns the text of the current line in the textarea.
+func getCurrentLine(ta *textarea.Model) string {
+	val := ta.Value()
+	row := ta.Line()
+	lines := strings.Split(val, "\n")
+	if row >= 0 && row < len(lines) {
+		return strings.TrimSpace(lines[row])
+	}
+	return ""
+}
+
+// replaceCurrentLine replaces the current line in the textarea with the given text.
+func replaceCurrentLine(ta *textarea.Model, text string) {
+	val := ta.Value()
+	row := ta.Line()
+	lines := strings.Split(val, "\n")
+	if row >= 0 && row < len(lines) {
+		lines[row] = text
+		ta.SetValue(strings.Join(lines, "\n"))
+	}
+}
+
+// filterCompletions returns completions matching the given input (case-insensitive substring).
+// An exact match is excluded — if the input already equals a completion, that one is not shown.
+func filterCompletions(completions []string, input string) []string {
+	if input == "" {
 		return completions
 	}
-	lower := strings.ToLower(prefix)
+	lower := strings.ToLower(input)
 	var result []string
 	for _, c := range completions {
-		if strings.Contains(strings.ToLower(c), lower) {
+		cl := strings.ToLower(c)
+		if cl == lower {
+			continue // exact match — already selected, don't re-offer
+		}
+		if strings.Contains(cl, lower) {
 			result = append(result, c)
 		}
 	}

@@ -51,7 +51,7 @@ var featureFields = append(commonFields,
 	FieldDef{Name: "touches", Required: false, Type: IDRefList, AllowedTargetTypes: []model.ArtifactType{model.TypeConcept}},
 	FieldDef{Name: "specified_by", Required: false, Type: IDRefList, AllowedTargetTypes: []model.ArtifactType{model.TypeScenario}},
 	FieldDef{Name: "notes", Required: false, Type: IDRefList, AllowedTargetTypes: []model.ArtifactType{model.TypeNote}},
-	FieldDef{Name: "supersedes", Required: false, Type: IDRef},
+	FieldDef{Name: "supersedes", Required: false, Type: IDRef, AllowedTargetTypes: []model.ArtifactType{model.TypeFeature}},
 )
 
 var conceptFields = append(commonFields,
