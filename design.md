@@ -174,7 +174,7 @@ The filesystem must **not** be treated as the authoritative representation of me
 The recommended v1 layout is hybrid:
 
 ```text
-intent/
+.intent/
   features/
     FEAT-checkout-retry/
       feature.md
@@ -227,11 +227,11 @@ Suggested convention:
 
 Examples:
 
-* `intent/features/FEAT-checkout-retry/feature.md`
-* `intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md`
-* `intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md`
-* `intent/concepts/CON-payment-attempt.md`
-* `intent/invariants/INV-payment-atomicity.md`
+* `.intent/features/FEAT-checkout-retry/feature.md`
+* `.intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md`
+* `.intent/features/FEAT-checkout-retry/notes/NOTE-checkout-retry-ledger-choice.md`
+* `.intent/concepts/CON-payment-attempt.md`
+* `.intent/invariants/INV-payment-atomicity.md`
 
 The tooling must not rely solely on filenames or paths for identity. The `id` field in front matter is authoritative.
 
@@ -895,7 +895,7 @@ Suggested JSON shape:
       "severity": "error",
       "code": "unknown_reference",
       "artifact_id": "SCN-retry-after-timeout",
-      "path": "intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
+      "path": ".intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
       "field": "touches[0]",
       "message": "Referenced concept CON-missing does not exist"
     }
@@ -1039,7 +1039,7 @@ This top-level shape should be shared across read, write, query, and validate co
     "artifact": {
       "id": "FEAT-checkout-retry",
       "type": "feature",
-      "path": "intent/features/FEAT-checkout-retry/feature.md",
+      "path": ".intent/features/FEAT-checkout-retry/feature.md",
       "metadata": {},
       "body": "..."
     }
@@ -1091,7 +1091,7 @@ Mutation commands should return at least:
         "severity": "error",
         "code": "unknown_reference",
         "artifact_id": "SCN-retry-after-timeout",
-        "path": "intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
+        "path": ".intent/features/FEAT-checkout-retry/scenarios/SCN-retry-after-timeout.md",
         "field": "touches[0]",
         "message": "Referenced concept CON-missing does not exist"
       }
@@ -1160,8 +1160,8 @@ Suggested mutation result shape:
   "data": {
     "atomic": true,
     "changed_files": [
-      "intent/concepts/CON-payment-attempt.md",
-      "intent/features/FEAT-checkout-retry/feature.md"
+      ".intent/concepts/CON-payment-attempt.md",
+      ".intent/features/FEAT-checkout-retry/feature.md"
     ],
     "root_artifact_id": "CON-payment-attempt"
   },
@@ -1376,7 +1376,7 @@ Lint rules:
 
 1. User creates a new Feature from template.
 2. TUI prompts for ID, title, outcome, and status.
-3. TUI creates a feature-local directory under `intent/features/`.
+3. TUI creates a feature-local directory under `.intent/features/`.
 4. TUI creates `feature.md` in that directory.
 5. User adds touched Concepts and linked Scenarios.
 6. Validation runs and indicates missing references if necessary.

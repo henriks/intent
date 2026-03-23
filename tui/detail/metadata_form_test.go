@@ -801,6 +801,67 @@ func TestInputCompletion_ArrowNavigationAcceptsHighlightedAlternative(t *testing
 	}
 }
 
+func TestInputCompletion_EnterCommitsCurrentAlternative(t *testing.T) {
+	f := formField{
+		Input:       textinput.New(),
+		Completions: []string{"CON-checkout-session", "CON-checkout-status"},
+		Editable:    true,
+	}
+	f.Input.SetValue("CON-ch")
+	resetInputCompletionState(&f)
+
+	if !handleInputTabCompletion(&f) {
+		t.Fatal("expected first tab to expand to common prefix")
+	}
+	if !handleInputTabCompletion(&f) {
+		t.Fatal("expected second tab to cycle to first alternative")
+	}
+	if !handleInputTabCompletion(&f) {
+		t.Fatal("expected third tab to cycle to second alternative")
+	}
+	if f.Input.Value() != "CON-checkout-status" {
+		t.Fatalf("expected second alternative before enter, got %q", f.Input.Value())
+	}
+
+	if !acceptCurrentInputCompletion(&f) {
+		t.Fatal("expected enter to commit current alternative")
+	}
+	if f.Input.Value() != "CON-checkout-status" {
+		t.Fatalf("expected committed value to remain selected, got %q", f.Input.Value())
+	}
+	if len(f.filteredCompletions) != 1 || f.filteredCompletions[0] != "CON-checkout-status" {
+		t.Fatalf("expected completion state to collapse to committed value, got %v", f.filteredCompletions)
+	}
+	if f.completionBase != "CON-checkout-status" {
+		t.Fatalf("expected completion base to match committed value, got %q", f.completionBase)
+	}
+	if handleInputTabCompletion(&f) {
+		t.Fatal("expected tab after enter-commit to stop cycling committed alternative")
+	}
+}
+
+func TestInputCompletion_EnterCommitsAndMovesFocus(t *testing.T) {
+	r := openTestRepo(t)
+	form := BuildCreationForm(model.TypeScenario, r, 80, 40)
+	idx := fieldIndex(&form, "feature")
+	if idx < 0 {
+		t.Fatal("feature field not found")
+	}
+	form.focusField(idx)
+
+	form = pressRune(form, 'F')
+	prevCursor := form.cursor
+	form = pressKey(form, tea.KeyEnter)
+
+	f := &form.fields[idx]
+	if f.Input.Value() != "FEAT-checkout-retry" {
+		t.Fatalf("expected enter to commit scalar ref completion, got %q", f.Input.Value())
+	}
+	if form.cursor == prevCursor {
+		t.Fatal("expected enter to move focus to the next editable field")
+	}
+}
+
 func TestInputCompletion_TabStateSurvivesNonKeyEvent(t *testing.T) {
 	r := openTestRepo(t)
 	art := r.GetByID("FEAT-checkout-retry")

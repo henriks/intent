@@ -466,6 +466,12 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 					}
 				case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
 					if acceptCurrentInputCompletion(f) {
+						next := m.nextFocusableIndex(m.cursor)
+						if next < 0 {
+							m.syncValues()
+							return m, func() tea.Msg { return FormSubmitMsg{} }
+						}
+						m.focusField(next)
 						return m, nil
 					}
 				}
@@ -1032,10 +1038,19 @@ func acceptCurrentInputCompletion(f *formField) bool {
 	if len(f.filteredCompletions) == 0 {
 		return false
 	}
-	if f.completionIdx < 0 {
-		f.completionIdx = 0
+
+	selected := f.Input.Value()
+	if !containsString(f.filteredCompletions, selected) {
+		if f.completionIdx < 0 {
+			f.completionIdx = 0
+		}
+		selected = f.filteredCompletions[f.completionIdx]
 	}
-	setInputCompletionValue(f, f.filteredCompletions[f.completionIdx])
+
+	f.filteredCompletions = []string{selected}
+	f.completionIdx = 0
+	f.completionBase = selected
+	setInputCompletionValue(f, selected)
 	return true
 }
 
