@@ -40,10 +40,10 @@ var setFieldCmd = &cobra.Command{
 			relPath, _ := filepath.Rel(r.Root, art.FilePath)
 			if flagJSON {
 				printJSON(envelope("set-field", map[string]any{
-					"id":     id,
-					"field":  field,
-					"value":  value,
-					"path":   relPath,
+					"id":      id,
+					"field":   field,
+					"value":   value,
+					"path":    relPath,
 					"dry_run": true,
 				}))
 			} else {
@@ -58,12 +58,18 @@ var setFieldCmd = &cobra.Command{
 		}
 
 		relPath, _ := filepath.Rel(r.Root, art.FilePath)
+		audit := recordMutationAudit(cmd, r, "set-field", []string{id}, []string{art.FilePath}, map[string]any{
+			"field": field,
+			"value": value,
+			"path":  relPath,
+		})
 		if flagJSON {
 			result := map[string]any{
 				"id":    id,
 				"field": field,
 				"value": value,
 				"path":  relPath,
+				"audit": audit,
 			}
 			if runValidate {
 				r.Reload()
@@ -113,8 +119,12 @@ var addItemCmd = &cobra.Command{
 			exitError(ExitMutationError, "writing artifact: %v", err)
 		}
 
+		audit := recordMutationAudit(cmd, r, "add-item", []string{id}, []string{art.FilePath}, map[string]any{
+			"field": field,
+			"value": value,
+		})
 		if flagJSON {
-			result := map[string]any{"id": id, "field": field, "value": value}
+			result := map[string]any{"id": id, "field": field, "value": value, "audit": audit}
 			if runValidate {
 				r.Reload()
 				result["validation"] = runValidation(r, id)
@@ -144,8 +154,12 @@ var removeItemCmd = &cobra.Command{
 			exitError(ExitMutationError, "writing artifact: %v", err)
 		}
 
+		audit := recordMutationAudit(cmd, r, "remove-item", []string{id}, []string{art.FilePath}, map[string]any{
+			"field": field,
+			"value": value,
+		})
 		if flagJSON {
-			printJSON(envelope("remove-item", map[string]any{"id": id, "field": field, "value": value}))
+			printJSON(envelope("remove-item", map[string]any{"id": id, "field": field, "value": value, "audit": audit}))
 		} else {
 			fmt.Printf("Removed %q from %s.%s\n", value, id, field)
 		}
@@ -180,8 +194,11 @@ var setBodyCmd = &cobra.Command{
 			exitError(ExitMutationError, "writing artifact: %v", err)
 		}
 
+		audit := recordMutationAudit(cmd, r, "set-body", []string{id}, []string{art.FilePath}, map[string]any{
+			"from_file": fromFile,
+		})
 		if flagJSON {
-			printJSON(envelope("set-body", map[string]any{"id": id}))
+			printJSON(envelope("set-body", map[string]any{"id": id, "audit": audit}))
 		} else {
 			fmt.Printf("Updated body for %s\n", id)
 		}
@@ -194,6 +211,10 @@ func init() {
 	addItemCmd.Flags().Bool("dry-run", false, "show what would change without writing")
 	addItemCmd.Flags().Bool("validate", false, "run validation after mutation")
 	setBodyCmd.Flags().String("from-file", "", "file to read body from")
+	attachMutationAuditFlags(setFieldCmd)
+	attachMutationAuditFlags(addItemCmd)
+	attachMutationAuditFlags(removeItemCmd)
+	attachMutationAuditFlags(setBodyCmd)
 
 	rootCmd.AddCommand(setFieldCmd)
 	rootCmd.AddCommand(addItemCmd)

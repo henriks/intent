@@ -565,6 +565,34 @@ Example:
 
 The system may still allow redundant forward links such as `Feature.specified_by` if that improves authoring ergonomics, but validation should ensure consistency.
 
+## 7.6 Trace relations
+
+The tool should expose a small number of named semantic trace relations in addition to raw refs and backlinks.
+
+These relations are intended to answer questions such as:
+
+* what specifies this Feature?
+* what constrains this Feature or Concept?
+* what verifies this risky rule?
+* what changed if this artifact is superseded?
+
+In v1, the most useful named trace relations are:
+
+* `specified_by`
+  * for a Feature, typically incoming `Scenario.feature`
+* `explained_by`
+  * for a Feature, typically incoming `Note.feature`
+* `constrained_by`
+  * typically incoming `Invariant.applies_to`
+* `verified_by`
+  * invariant-to-scenario evidence, usually `Invariant.verified_by`
+* `supersedes`
+  * outgoing replacement link
+* `superseded_by`
+  * incoming replacement link
+
+These named relations should be derived from the repository graph and exposed directly so that users and agents do not need to reconstruct them from generic graph primitives every time.
+
 ---
 
 # 8. Validation Rules
@@ -823,6 +851,8 @@ Representative commands are described below. Names are illustrative; exact spell
 * `intent refs <id>`
 * `intent backlinks <id>`
 * `intent impact <id>`
+* `intent trace <id>`
+* `intent verify <id>`
 
 ### Create
 
@@ -850,6 +880,7 @@ Representative commands are described below. Names are illustrative; exact spell
 
 * `intent validate`
 * `intent validate <id>`
+* `intent validate --trace <id>`
 * `intent validate --changed`
 * `intent validate --json`
 
@@ -857,6 +888,8 @@ Representative commands are described below. Names are illustrative; exact spell
 
 * `intent impact <id>`
 * `intent neighborhood <id> --depth 1`
+* `intent trace <id>`
+* `intent verify <id>`
 
 ## 10.13 Validation command requirements
 
@@ -928,6 +961,15 @@ These commands should:
 * preserve field ordering where practical
 * reject invalid type operations early
 * optionally run validation after mutation
+* support recording change rationale for later audit
+
+Recommended mutation rationale flags:
+
+* `--reason <text>` for a short why
+* `--change-note <text>` for a compact audit note
+* `--link <artifact-id>` to associate the mutation with a Feature or Note
+
+Mutation commands should record this rationale in a durable append-only audit history rather than only echoing it to stdout.
 
 ## 10.16 Recommended safety features for agent use
 
@@ -1051,6 +1093,17 @@ This top-level shape should be shared across read, write, query, and validate co
 
 `intent refs <id> --json` and `intent backlinks <id> --json` should return typed edges with enough information to identify target IDs, types, fields, and paths.
 
+`intent trace <id> --json` should return named semantic sections such as:
+
+* `specified_by`
+* `explained_by`
+* `constrained_by`
+* `verified_by`
+* `supersedes`
+* `superseded_by`
+
+`intent verify <id> --json` should return explicit verification evidence linking an Invariant to one or more verifying Scenarios.
+
 ### Create payloads
 
 Create commands should return at least:
@@ -1069,6 +1122,7 @@ Mutation commands should return at least:
 * written file path or paths
 * changed fields
 * whether the operation was a no-op
+* audit metadata and audit log location when rationale logging is enabled
 * optional validation summary when `--validate` is used
 
 ### Validate payloads
@@ -1103,6 +1157,8 @@ Mutation commands should return at least:
 ```
 
 The `scope` object should state what was validated so agents can interpret the result correctly.
+
+When `intent validate --trace <id> --json` is used, the payload should also include the derived semantic trace and verification evidence for that artifact.
 
 ## 10.22 Validation scope semantics
 
@@ -1170,7 +1226,30 @@ Suggested mutation result shape:
 }
 ```
 
-## 10.24 Dry-run and check semantics
+## 10.24 Change rationale and audit trail
+
+Mutation auditability should be treated as a first-class requirement for agent use.
+
+The command surface should support carrying rationale with mutations, for example through:
+
+* `--reason`
+* `--change-note`
+* `--link <feature-or-note-id>`
+
+The tool should persist this metadata in an append-only repository-local audit log, for example `.intent/history.ndjson`.
+
+Each audit entry should include at least:
+
+* timestamp
+* command name
+* changed artifact IDs
+* changed paths where available
+* optional rationale text
+* optional linked Feature or Note IDs
+
+This makes agent-driven intent changes more reviewable and helps preserve not only what changed, but why it changed.
+
+## 10.25 Dry-run and check semantics
 
 When `--dry-run` is used on a mutation command, the tool should:
 
@@ -1234,6 +1313,7 @@ It should contain at least:
 * `id -> type`
 * forward references
 * backlinks
+* derived semantic trace relations
 * validation state
 
 This index should be rebuildable from the file tree at any time.
@@ -1262,6 +1342,7 @@ The mutation and command layer should provide:
 * optional immediate validation after mutations
 * command-level output envelopes and exit codes defined by contract
 * atomic or explicitly documented write behavior
+* append-only mutation audit logging with optional rationale metadata
 
 This layer should be defined in terms of repository semantics rather than terminal widgets so that the same operations can back both the TUI and automation use cases.
 

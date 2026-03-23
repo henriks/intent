@@ -128,6 +128,10 @@ var newCmd = &cobra.Command{
 		}
 
 		relPath, _ := filepath.Rel(r.Root, filePath)
+		audit := recordMutationAudit(cmd, r, "new", []string{id}, []string{filePath}, map[string]any{
+			"type": artType,
+			"path": relPath,
+		})
 
 		if flagJSON {
 			printJSON(envelope("new", map[string]any{
@@ -135,6 +139,7 @@ var newCmd = &cobra.Command{
 				"type":        artType,
 				"path":        relPath,
 				"dir_created": dirCreated,
+				"audit":       audit,
 			}))
 			return
 		}
@@ -161,5 +166,6 @@ func init() {
 	newCmd.Flags().String("id", "", "artifact ID")
 	newCmd.Flags().String("title", "", "artifact title")
 	newCmd.Flags().String("feature", "", "parent feature ID (for scenario/note)")
+	attachMutationAuditFlags(newCmd)
 	rootCmd.AddCommand(newCmd)
 }

@@ -48,12 +48,17 @@ var renameIDCmd = &cobra.Command{
 			exitError(ExitMutationError, "%v", err)
 		}
 
+		audit := recordMutationAudit(cmd, r, "rename-id", []string{oldID, newID}, changedFiles, map[string]any{
+			"old_id": oldID,
+			"new_id": newID,
+		})
 		if flagJSON {
 			printJSON(envelope("rename-id", map[string]any{
 				"old_id":        oldID,
 				"new_id":        newID,
 				"changed_files": changedFiles,
 				"atomic":        true,
+				"audit":         audit,
 			}))
 		} else {
 			fmt.Printf("Renamed %s → %s (%d files changed)\n", oldID, newID, len(changedFiles))
@@ -88,10 +93,15 @@ var supersedeCmd = &cobra.Command{
 			exitError(ExitMutationError, "writing new artifact: %v", err)
 		}
 
+		audit := recordMutationAudit(cmd, r, "supersede", []string{oldID, newID}, []string{oldArt.FilePath, newArt.FilePath}, map[string]any{
+			"old_id": oldID,
+			"new_id": newID,
+		})
 		if flagJSON {
 			printJSON(envelope("supersede", map[string]any{
 				"old_id": oldID,
 				"new_id": newID,
+				"audit":  audit,
 			}))
 		} else {
 			fmt.Printf("Marked %s as superseded by %s\n", oldID, newID)
@@ -101,6 +111,8 @@ var supersedeCmd = &cobra.Command{
 
 func init() {
 	renameIDCmd.Flags().Bool("dry-run", false, "show what would change without writing")
+	attachMutationAuditFlags(renameIDCmd)
+	attachMutationAuditFlags(supersedeCmd)
 	rootCmd.AddCommand(renameIDCmd)
 	rootCmd.AddCommand(supersedeCmd)
 }

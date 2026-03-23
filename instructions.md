@@ -17,7 +17,7 @@ Intent artifacts live under `.intent/` and are one-file-per-artifact Markdown do
 For any non-trivial feature or behavior change:
 
 1. Inspect intent first.
-   - Use `intent search`, `intent list`, `intent get`, `intent refs`, `intent backlinks`, and `intent impact`.
+   - Use `intent search`, `intent list`, `intent get`, `intent refs`, `intent backlinks`, `intent impact`, `intent trace`, and `intent verify`.
    - Summarize the current feature intent to the user before coding when it materially affects scope.
 
 2. If intent is missing or underspecified, plan it with the user.
@@ -35,6 +35,7 @@ For any non-trivial feature or behavior change:
 
 4. Validate after every mutation.
    - Run `intent validate <id>` after focused edits when possible.
+   - Use `intent validate <id> --trace` when you need validation plus an explicit semantic trace in one step.
    - Run `intent validate` before finishing larger changes.
    - Prefer `--json` when you need machine-readable results.
 
@@ -50,9 +51,18 @@ For any non-trivial feature or behavior change:
 - Canonical ownership links are child-to-parent:
   - `Scenario.feature` is canonical
   - `Note.feature` is canonical
+- Use semantic trace queries when raw refs are too low-level.
+  - `intent trace <id>` answers questions like what specifies, constrains, or supersedes an artifact.
+  - `intent verify <id>` shows invariant-to-scenario verification evidence.
 - Treat `Feature.specified_by` and `Feature.notes` as convenience mirrors, not the source of truth.
   - Do not manually maintain those mirror fields unless there is a specific reason.
   - Prefer creating or updating `Scenario.feature` and `Note.feature`.
+- Mutating commands support first-class rationale:
+  - `--reason` for a short why
+  - `--change-note` for a brief audit note
+  - `--link <ID>` to associate the change with a Feature or Note
+- Mutation rationale is recorded in `.intent/history.ndjson`.
+  - Prefer supplying rationale on agent-authored changes when the reason would not be obvious from the field diff alone.
 
 ### Useful commands
 
@@ -64,7 +74,10 @@ Read and query:
 - `intent refs <ID> --json`
 - `intent backlinks <ID> --json`
 - `intent impact <ID> --json`
+- `intent trace <ID> --json`
+- `intent verify <ID> --json`
 - `intent validate <ID> --json`
+- `intent validate <ID> --trace --json`
 - `intent validate --json`
 
 Create:
@@ -75,14 +88,14 @@ Create:
 - `intent new invariant --id INV-... --title "..." --json`
 
 Update:
-- `intent set-field <ID> <field> <value> --validate --json`
-- `intent add-item <ID> <field> <value> --validate --json`
-- `intent remove-item <ID> <field> <value> --json`
-- `intent set-body <ID> --from-file <path> --json`
+- `intent set-field <ID> <field> <value> --validate --reason "..." --json`
+- `intent add-item <ID> <field> <value> --validate --reason "..." --json`
+- `intent remove-item <ID> <field> <value> --reason "..." --json`
+- `intent set-body <ID> --from-file <path> --change-note "..." --json`
 
 Refactor:
-- `intent rename-id <old-id> <new-id> --json`
-- `intent supersede <old-id> <new-id> --json`
+- `intent rename-id <old-id> <new-id> --reason "..." --json`
+- `intent supersede <old-id> <new-id> --reason "..." --link FEAT-... --json`
 
 ### Typical artifact creation flow
 
@@ -109,14 +122,25 @@ Invariant:
 - `intent add-item INV-... applies_to FEAT-...`
 - `intent add-item INV-... verified_by SCN-...`
 
+Trace and verification:
+- `intent trace FEAT-... --json`
+- `intent verify FEAT-... --json`
+- `intent validate FEAT-... --trace --json`
+
 ### Collaboration expectations
 
 When working with the user:
 - If relevant intent already exists, cite it in your plan or implementation summary.
+- If relevant traceability exists, cite it explicitly.
+  - What specifies the feature
+  - What constrains it
+  - What verifies it
+  - What supersedes it or is superseded by it
 - If intent is incomplete, explicitly ask whether to:
   - update the existing artifact
   - create a new feature, scenario, note, concept, or invariant
   - proceed with implementation and backfill intent afterward
+- When mutating intent through the CLI, include `--reason`, `--change-note`, or `--link` when that improves auditability.
 - Do not invent important product semantics silently when they should be confirmed with the user.
 - Keep intent artifacts concise and concrete; avoid essays.
 

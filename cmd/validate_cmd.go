@@ -15,6 +15,7 @@ var validateCmd = &cobra.Command{
 	Args:  cobra.MaximumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		r := openRepo()
+		includeTrace, _ := cmd.Flags().GetBool("trace")
 
 		var scope validate.Scope
 		if len(args) > 0 {
@@ -24,6 +25,9 @@ var validateCmd = &cobra.Command{
 			}
 			scope = validate.ArtifactNeighborhood(id)
 		} else {
+			if includeTrace {
+				exitError(ExitInvalidInput, "--trace requires an artifact ID")
+			}
 			scope = validate.FullRepo()
 		}
 
@@ -57,16 +61,23 @@ var validateCmd = &cobra.Command{
 				scopeData["root_id"] = scope.RootID
 			}
 
+			data := map[string]any{
+				"scope":         scopeData,
+				"error_count":   errorCount,
+				"warning_count": warningCount,
+				"findings":      findingList,
+			}
+			if includeTrace && len(args) > 0 {
+				id := args[0]
+				data["trace"] = r.Trace(id)
+				data["verification"] = r.VerificationEvidence(id)
+			}
+
 			env := Envelope{
 				OK:       errorCount == 0,
 				Command:  "validate",
 				Version:  "v1",
-				Data: map[string]any{
-					"scope":         scopeData,
-					"error_count":   errorCount,
-					"warning_count": warningCount,
-					"findings":      findingList,
-				},
+				Data:     data,
 				Warnings: []string{},
 				Errors:   []string{},
 			}
@@ -98,6 +109,22 @@ var validateCmd = &cobra.Command{
 
 		fmt.Printf("\n%d errors, %d warnings\n", errorCount, warningCount)
 
+		if includeTrace && len(args) > 0 {
+			id := args[0]
+			trace := r.Trace(id)
+			fmt.Printf("\nTrace for %s (%s) %q\n", trace.Root.ID, trace.Root.Type, trace.Root.Title)
+			printTraceLinks("Specifies", trace.Specifies)
+			printTraceLinks("Specified By", trace.SpecifiedBy)
+			printTraceLinks("Explains", trace.Explains)
+			printTraceLinks("Explained By", trace.ExplainedBy)
+			printTraceLinks("Constrains", trace.Constrains)
+			printTraceLinks("Constrained By", trace.ConstrainedBy)
+			printTraceLinks("Verifies", trace.Verifies)
+			printVerificationEvidence("Verified By", trace.VerifiedBy)
+			printTraceLinks("Supersedes", trace.Supersedes)
+			printTraceLinks("Superseded By", trace.SupersededBy)
+		}
+
 		if errorCount > 0 {
 			os.Exit(ExitValidationError)
 		}
@@ -105,5 +132,6 @@ var validateCmd = &cobra.Command{
 }
 
 func init() {
+	validateCmd.Flags().Bool("trace", false, "include semantic trace for a single artifact")
 	rootCmd.AddCommand(validateCmd)
 }
