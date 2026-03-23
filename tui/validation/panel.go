@@ -210,9 +210,3 @@ func (m Model) renderFinding(f model.Finding, selected bool) string {
 	return line
 }
 
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

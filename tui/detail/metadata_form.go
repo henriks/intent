@@ -3,6 +3,7 @@ package detail
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -40,7 +41,8 @@ type fieldKind int
 
 const (
 	fieldInput    fieldKind = iota // short single-line input
-	fieldTextArea                  // multi-line textarea (long scalars, lists)
+	fieldTextArea                  // multi-line textarea (long scalars, freeform lists)
+	fieldRefList                   // structured list of references
 	fieldEnum                      // select from predefined values
 )
 
@@ -56,6 +58,7 @@ type formField struct {
 	// Editing state (only one is active based on Kind).
 	Input    textinput.Model
 	TextArea textarea.Model
+	RefList  RefListEditor
 	EnumOpts []string
 	EnumIdx  int
 
@@ -63,11 +66,15 @@ type formField struct {
 	ValuePtr *string
 	IsList   bool
 	ZoneID   string
+	Editable bool
 
-	// Autocomplete for ref fields.
-	Completions         []string // all available IDs
-	filteredCompletions []string // filtered by current input
-	completionIdx       int     // -1 = no selection
+	// Available reference IDs, used for hints and suggestions.
+	Completions []string
+
+	// Scalar ref completion state.
+	filteredCompletions []string
+	completionIdx       int
+	completionBase      string
 }
 
 // MetadataForm is a custom form model with column layout and mouse support.
@@ -107,7 +114,7 @@ func BuildMetadataForm(art *model.Artifact, r *repo.Repository, width, height in
 	}
 
 	if len(m.fields) > 0 {
-		m.focusField(0)
+		m.focusField(m.firstFocusableIndex())
 	}
 
 	return m
@@ -132,7 +139,7 @@ func BuildCreationForm(artType model.ArtifactType, r *repo.Repository, width, he
 	var fields []formField
 	var idField *formField
 	for _, fd := range schemaFields {
-		if fd.Name == "type" || fd.Name == "created" || fd.Name == "updated" {
+		if fd.Name == "type" || fd.Name == "created" || fd.Name == "updated" || shouldSkipCreationField(artType, fd.Name) {
 			continue
 		}
 		f := buildField(fd, seed, r, width, prefix)
@@ -159,7 +166,7 @@ func BuildCreationForm(artType model.ArtifactType, r *repo.Repository, width, he
 	}
 
 	if len(m.fields) > 0 {
-		m.focusField(0)
+		m.focusField(m.firstFocusableIndex())
 	}
 
 	return m
@@ -168,10 +175,13 @@ func BuildCreationForm(artType model.ArtifactType, r *repo.Repository, width, he
 // buildField creates a formField from a schema field definition and an artifact's current values.
 func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, width int, prefix string) formField {
 	f := formField{
-		Name:   fd.Name,
-		Label:  fd.Name,
-		ZoneID: prefix + fd.Name,
+		Name:     fd.Name,
+		Label:    fd.Name,
+		ZoneID:   prefix + fd.Name,
+		Editable: true,
 	}
+
+	derivedMirror := isDerivedFeatureMirrorField(art.Type, fd.Name)
 
 	// Categorize.
 	switch {
@@ -184,6 +194,12 @@ func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, wid
 		f.Category = "metadata"
 	default:
 		f.Category = "content"
+	}
+
+	if derivedMirror {
+		f.Editable = false
+		f.Label = fd.Name + " (derived)"
+		f.Hint = "Derived from child artifacts; edit the canonical child links instead"
 	}
 
 	// Build the field based on schema type.
@@ -233,26 +249,21 @@ func buildField(fd schema.FieldDef, art *model.Artifact, r *repo.Repository, wid
 		ti := textinput.New()
 		ti.SetValue(currentVal)
 		ti.SetWidth(width - 6)
-		f.Input = ti
 		f.Completions = refCompletions(r, fd)
-		f.completionIdx = -1
+		f.Input = ti
 
 	case schema.IDRefList:
-		f.Kind = fieldTextArea
+		f.Kind = fieldRefList
 		f.IsList = true
 		currentList := art.GetStringList(fd.Name)
+		if derivedMirror {
+			currentList = derivedFeatureMirrorIDs(r, art.ID, fd.Name)
+		}
 		valPtr := new(string)
 		*valPtr = strings.Join(currentList, "\n")
 		f.ValuePtr = valPtr
-		f.Label = fd.Name + " (one per line)"
-		ta := textarea.New()
-		ta.SetValue(*valPtr)
-		ta.SetWidth(width - 6)
-		ta.SetHeight(3)
-		ta.CharLimit = 0
-		f.TextArea = ta
 		f.Completions = refCompletions(r, fd)
-		f.completionIdx = -1
+		f.RefList = NewRefListEditor(currentList, refCandidates(r, fd), width, !f.Editable)
 
 	case schema.StringList:
 		f.Kind = fieldTextArea
@@ -281,7 +292,7 @@ func assignLayoutRows(fields []formField) {
 		f := &fields[i]
 
 		// Long fields and textareas always get their own row.
-		if f.Kind == fieldTextArea {
+		if f.Kind == fieldTextArea || f.Kind == fieldRefList {
 			f.LayoutRow = row
 			row++
 			i++
@@ -292,7 +303,7 @@ func assignLayoutRows(fields []formField) {
 		if isShortLayoutField(f.Name) && i+1 < len(fields) {
 			// Look ahead for more short fields to pair.
 			start := i
-			for i < len(fields) && isShortLayoutField(fields[i].Name) && fields[i].Kind != fieldTextArea && i-start < 3 {
+			for i < len(fields) && isShortLayoutField(fields[i].Name) && fields[i].Kind != fieldTextArea && fields[i].Kind != fieldRefList && i-start < 3 {
 				fields[i].LayoutRow = row
 				i++
 			}
@@ -332,6 +343,10 @@ func isPairableMetadataField(name string) bool {
 }
 
 func (m *MetadataForm) focusField(idx int) {
+	if idx < 0 || idx >= len(m.fields) {
+		return
+	}
+
 	// Blur current.
 	if m.cursor >= 0 && m.cursor < len(m.fields) {
 		f := &m.fields[m.cursor]
@@ -340,9 +355,9 @@ func (m *MetadataForm) focusField(idx int) {
 			f.Input.Blur()
 		case fieldTextArea:
 			f.TextArea.Blur()
+		case fieldRefList:
+			f.RefList.Blur()
 		}
-		f.filteredCompletions = nil
-		f.completionIdx = -1
 	}
 
 	m.cursor = idx
@@ -352,20 +367,13 @@ func (m *MetadataForm) focusField(idx int) {
 		case fieldInput:
 			f.Input.Focus()
 			if len(f.Completions) > 0 {
-				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
-				if len(f.filteredCompletions) > 0 {
-					f.completionIdx = 0
-				}
+				resetInputCompletionState(f)
 			}
 		case fieldTextArea:
 			f.TextArea.Focus()
-			if len(f.Completions) > 0 {
-				currentLine := getCurrentLine(&f.TextArea)
-				f.filteredCompletions = filterCompletions(f.Completions, currentLine)
-				if len(f.filteredCompletions) > 0 {
-					f.completionIdx = 0
-				}
-			}
+		case fieldRefList:
+			returnCmd := f.RefList.Focus()
+			_ = returnCmd
 		}
 	}
 }
@@ -390,25 +398,17 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyPressMsg:
-		// Check if current field has an active autocomplete dropdown.
-		hasCompletions := false
-		if m.cursor >= 0 && m.cursor < len(m.fields) {
-			f := &m.fields[m.cursor]
-			hasCompletions = len(f.Completions) > 0 && len(f.filteredCompletions) > 0
-		}
-
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("tab"))):
-			// Tab accepts a completion when the dropdown is open.
-			if hasCompletions {
+			if m.cursor >= 0 && m.cursor < len(m.fields) {
 				f := &m.fields[m.cursor]
-				if f.completionIdx >= 0 && f.completionIdx < len(f.filteredCompletions) {
-					m.acceptCompletion(f)
+				if f.Kind == fieldInput && len(f.Completions) > 0 && handleInputTabCompletion(f) {
 					return m, nil
 				}
 			}
-			next := m.cursor + 1
-			if next >= len(m.fields) {
+			// No suggestion to accept — move to next field or submit.
+			next := m.nextFocusableIndex(m.cursor)
+			if next < 0 {
 				m.syncValues()
 				return m, func() tea.Msg { return FormSubmitMsg{} }
 			}
@@ -416,23 +416,15 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 			return m, nil
 
 		case key.Matches(msg, key.NewBinding(key.WithKeys("shift+tab"))):
-			if m.cursor > 0 {
-				m.focusField(m.cursor - 1)
+			prev := m.prevFocusableIndex(m.cursor)
+			if prev >= 0 {
+				m.focusField(prev)
 			}
 			return m, nil
 
 		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
 			m.syncValues()
 			return m, func() tea.Msg { return FormSubmitMsg{} }
-
-		case key.Matches(msg, key.NewBinding(key.WithKeys("escape"))):
-			// Esc dismisses completions first; if no completions, pass through.
-			if hasCompletions {
-				f := &m.fields[m.cursor]
-				f.filteredCompletions = nil
-				f.completionIdx = -1
-				return m, nil
-			}
 		}
 
 		// Per-field key handling.
@@ -462,26 +454,18 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 				return m, nil
 			}
 
-			// Autocomplete navigation.
-			if hasCompletions {
+			if f.Kind == fieldInput && len(f.Completions) > 0 {
 				switch {
-				case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+p"))):
-					if f.completionIdx > 0 {
-						f.completionIdx--
-					} else {
-						f.completionIdx = len(f.filteredCompletions) - 1
+				case key.Matches(msg, key.NewBinding(key.WithKeys("down", "ctrl+n"))):
+					if advanceInputCompletion(f, 1) {
+						return m, nil
 					}
-					return m, nil
-				case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+n"))):
-					if f.completionIdx < len(f.filteredCompletions)-1 {
-						f.completionIdx++
-					} else {
-						f.completionIdx = 0
+				case key.Matches(msg, key.NewBinding(key.WithKeys("up", "ctrl+p"))):
+					if advanceInputCompletion(f, -1) {
+						return m, nil
 					}
-					return m, nil
 				case key.Matches(msg, key.NewBinding(key.WithKeys("enter"))):
-					if f.completionIdx >= 0 {
-						m.acceptCompletion(f)
+					if acceptCurrentInputCompletion(f) {
 						return m, nil
 					}
 				}
@@ -495,6 +479,7 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 		var cmd tea.Cmd
 		switch f.Kind {
 		case fieldInput:
+			oldValue := f.Input.Value()
 			f.Input, cmd = f.Input.Update(msg)
 			// Auto-derive ID from title in creation mode.
 			if m.mode == FormModeCreate {
@@ -511,48 +496,18 @@ func (m MetadataForm) Update(msg tea.Msg) (MetadataForm, tea.Cmd) {
 					m.idEdited = true
 				}
 			}
-			// Update autocomplete for ref fields.
-			if len(f.Completions) > 0 {
-				f.filteredCompletions = filterCompletions(f.Completions, f.Input.Value())
-				if len(f.filteredCompletions) > 0 {
-					f.completionIdx = 0
-				} else {
-					f.completionIdx = -1
-				}
+			if len(f.Completions) > 0 && f.Input.Value() != oldValue {
+				resetInputCompletionState(f)
 			}
 		case fieldTextArea:
 			f.TextArea, cmd = f.TextArea.Update(msg)
-			// Update autocomplete for ref textarea fields.
-			if len(f.Completions) > 0 {
-				currentLine := getCurrentLine(&f.TextArea)
-				f.filteredCompletions = filterCompletions(f.Completions, currentLine)
-				if len(f.filteredCompletions) > 0 {
-					f.completionIdx = 0
-				} else {
-					f.completionIdx = -1
-				}
-			}
+		case fieldRefList:
+			f.RefList, cmd = f.RefList.Update(msg)
 		}
 		return m, cmd
 	}
 
 	return m, nil
-}
-
-// acceptCompletion inserts the selected completion into the field.
-func (m *MetadataForm) acceptCompletion(f *formField) {
-	if f.completionIdx < 0 || f.completionIdx >= len(f.filteredCompletions) {
-		return
-	}
-	selected := f.filteredCompletions[f.completionIdx]
-	if f.Kind == fieldInput {
-		f.Input.SetValue(selected)
-		*f.ValuePtr = selected
-	} else if f.Kind == fieldTextArea {
-		replaceCurrentLine(&f.TextArea, selected)
-	}
-	f.filteredCompletions = nil
-	f.completionIdx = -1
 }
 
 // syncValues reads current widget values back into ValuePtr.
@@ -564,6 +519,8 @@ func (m *MetadataForm) syncValues() {
 			*f.ValuePtr = f.Input.Value()
 		case fieldTextArea:
 			*f.ValuePtr = f.TextArea.Value()
+		case fieldRefList:
+			*f.ValuePtr = strings.Join(f.RefList.Items(), "\n")
 		case fieldEnum:
 			// Already synced on change.
 		}
@@ -579,6 +536,9 @@ func (m *MetadataForm) Result() *FormResult {
 	}
 	for i := range m.fields {
 		f := &m.fields[i]
+		if !f.Editable {
+			continue
+		}
 		if f.IsList {
 			result.Lists[f.Name] = f.ValuePtr
 		} else {
@@ -624,11 +584,11 @@ func (m MetadataForm) View() string {
 			}
 			switch cat {
 			case "content":
-				b.WriteString(sectionStyle.Render("─── Content " + strings.Repeat("─", max(0, w-13))) + "\n")
+				b.WriteString(sectionStyle.Render("─── Content "+strings.Repeat("─", max(0, w-13))) + "\n")
 			case "refs":
-				b.WriteString(sectionStyle.Render("─── References " + strings.Repeat("─", max(0, w-16))) + "\n")
+				b.WriteString(sectionStyle.Render("─── References "+strings.Repeat("─", max(0, w-16))) + "\n")
 			case "metadata":
-				b.WriteString(sectionStyle.Render("─── Metadata " + strings.Repeat("─", max(0, w-14))) + "\n")
+				b.WriteString(sectionStyle.Render("─── Metadata "+strings.Repeat("─", max(0, w-14))) + "\n")
 			}
 			currentCategory = cat
 		}
@@ -641,7 +601,7 @@ func (m MetadataForm) View() string {
 			b.WriteString("\n")
 		} else {
 			// Multiple fields — column layout.
-			colWidth := (w - (len(rg.fields) - 1)*2) / len(rg.fields)
+			colWidth := (w - (len(rg.fields)-1)*2) / len(rg.fields)
 			var cols []string
 			for _, f := range rg.fields {
 				isFocused := m.cursor >= 0 && m.cursor < len(m.fields) && &m.fields[m.cursor] == f
@@ -678,7 +638,7 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 
 	switch f.Kind {
 	case fieldEnum:
-		b.WriteString(ls.Render(f.Label+": "))
+		b.WriteString(ls.Render(f.Label + ": "))
 		var opts []string
 		for i, opt := range f.EnumOpts {
 			if i == f.EnumIdx {
@@ -709,10 +669,9 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 		b.WriteString("\n")
 		if focused {
 			b.WriteString(f.Input.View())
-			// Render autocomplete dropdown for ref fields.
 			if len(f.filteredCompletions) > 0 {
 				b.WriteString("\n")
-				b.WriteString(renderCompletionDropdown(f.filteredCompletions, f.completionIdx))
+				b.WriteString(renderInputCompletionDropdown(f.filteredCompletions, inputCompletionHighlightIndex(*f)))
 			}
 		} else {
 			val := f.Input.Value()
@@ -728,13 +687,8 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 			b.WriteString(" " + lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Italic(true).Render(f.Hint))
 		}
 		b.WriteString("\n")
-		if focused {
+		if focused && f.Editable {
 			b.WriteString(f.TextArea.View())
-			// Render autocomplete dropdown for ref list fields.
-			if len(f.filteredCompletions) > 0 {
-				b.WriteString("\n")
-				b.WriteString(renderCompletionDropdown(f.filteredCompletions, f.completionIdx))
-			}
 		} else {
 			val := f.TextArea.Value()
 			if val == "" {
@@ -747,6 +701,14 @@ func (m MetadataForm) renderField(f *formField, width int, focused bool) string 
 			}
 			b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(val))
 		}
+
+	case fieldRefList:
+		b.WriteString(ls.Render(f.Label + ":"))
+		if f.Hint != "" {
+			b.WriteString(" " + lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Italic(true).Render(f.Hint))
+		}
+		b.WriteString("\n")
+		b.WriteString(f.RefList.View(focused))
 	}
 
 	return b.String()
@@ -762,6 +724,8 @@ func (m *MetadataForm) SetFieldValue(name, value string) {
 				f.Input.SetValue(value)
 			case fieldTextArea:
 				f.TextArea.SetValue(value)
+			case fieldRefList:
+				f.RefList.SetItems(splitLines(value))
 			case fieldEnum:
 				for j, opt := range f.EnumOpts {
 					if opt == value {
@@ -779,6 +743,36 @@ func (m *MetadataForm) SetFieldValue(name, value string) {
 // Mode returns the form's mode (edit or create).
 func (m MetadataForm) Mode() FormMode {
 	return m.mode
+}
+
+func (m MetadataForm) firstFocusableIndex() int {
+	for i, field := range m.fields {
+		if field.Editable {
+			return i
+		}
+	}
+	if len(m.fields) == 0 {
+		return -1
+	}
+	return 0
+}
+
+func (m MetadataForm) nextFocusableIndex(current int) int {
+	for i := current + 1; i < len(m.fields); i++ {
+		if m.fields[i].Editable {
+			return i
+		}
+	}
+	return -1
+}
+
+func (m MetadataForm) prevFocusableIndex(current int) int {
+	for i := current - 1; i >= 0; i-- {
+		if m.fields[i].Editable {
+			return i
+		}
+	}
+	return -1
 }
 
 // ID prefix mapping for auto-derivation.
@@ -868,6 +862,47 @@ func isLongField(name string) bool {
 	return false
 }
 
+func shouldSkipCreationField(artType model.ArtifactType, name string) bool {
+	return artType == model.TypeFeature && isDerivedFeatureMirrorField(artType, name)
+}
+
+func isDerivedFeatureMirrorField(artType model.ArtifactType, name string) bool {
+	if artType != model.TypeFeature {
+		return false
+	}
+	return name == "specified_by" || name == "notes"
+}
+
+func derivedFeatureMirrorIDs(r *repo.Repository, featureID, fieldName string) []string {
+	if featureID == "" {
+		return nil
+	}
+
+	var targetType model.ArtifactType
+	switch fieldName {
+	case "specified_by":
+		targetType = model.TypeScenario
+	case "notes":
+		targetType = model.TypeNote
+	default:
+		return nil
+	}
+
+	var ids []string
+	for _, ref := range r.BacklinksTo(featureID) {
+		if ref.Field != "feature" {
+			continue
+		}
+		source := r.GetByID(ref.SourceID)
+		if source == nil || source.Type != targetType {
+			continue
+		}
+		ids = append(ids, source.ID)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 func refHint(r *repo.Repository, fd schema.FieldDef) string {
 	ids := refCompletions(r, fd)
 	if len(ids) == 0 {
@@ -884,74 +919,220 @@ func refHint(r *repo.Repository, fd schema.FieldDef) string {
 	return hint
 }
 
-// refCompletions returns all IDs of artifacts matching the allowed target types.
-func refCompletions(r *repo.Repository, fd schema.FieldDef) []string {
+func refCandidates(r *repo.Repository, fd schema.FieldDef) []refCandidate {
 	if len(fd.AllowedTargetTypes) == 0 {
 		return nil
 	}
-	var ids []string
+
+	var candidates []refCandidate
 	for _, t := range fd.AllowedTargetTypes {
 		for _, art := range r.ListByType(t) {
-			ids = append(ids, art.ID)
+			candidates = append(candidates, refCandidate{
+				ID:    art.ID,
+				Title: art.Title,
+			})
 		}
+	}
+
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i].ID < candidates[j].ID
+	})
+
+	return candidates
+}
+
+// refCompletions returns all IDs of artifacts matching the allowed target types.
+func refCompletions(r *repo.Repository, fd schema.FieldDef) []string {
+	var ids []string
+	for _, candidate := range refCandidates(r, fd) {
+		ids = append(ids, candidate.ID)
 	}
 	return ids
 }
 
-// renderCompletionDropdown renders the autocomplete dropdown list.
-func renderCompletionDropdown(completions []string, selectedIdx int) string {
-	var b strings.Builder
-	maxShow := 6
-	if len(completions) < maxShow {
-		maxShow = len(completions)
+func resetInputCompletionState(f *formField) {
+	f.completionBase = ""
+	f.completionIdx = -1
+	f.filteredCompletions = matchInputCompletions(f.Completions, f.Input.Value())
+}
+
+func handleInputTabCompletion(f *formField) bool {
+	current := f.Input.Value()
+
+	if len(f.filteredCompletions) > 1 && f.completionBase != "" {
+		if current == f.completionBase || containsString(f.filteredCompletions, current) {
+			return advanceInputCompletion(f, 1)
+		}
 	}
+
+	matches := matchInputCompletions(f.Completions, current)
+	if len(matches) == 0 {
+		f.filteredCompletions = nil
+		f.completionIdx = -1
+		f.completionBase = ""
+		return false
+	}
+
+	if len(matches) == 1 {
+		f.filteredCompletions = matches
+		f.completionBase = matches[0]
+		if matches[0] == current {
+			f.completionIdx = 0
+			return false
+		}
+		f.completionIdx = 0
+		setInputCompletionValue(f, matches[0])
+		return true
+	}
+
+	commonPrefix := longestCommonPrefix(matches)
+	if len(commonPrefix) > len(current) {
+		f.filteredCompletions = matches
+		f.completionBase = commonPrefix
+		f.completionIdx = -1
+		setInputCompletionValue(f, commonPrefix)
+		return true
+	}
+
+	if f.completionBase == "" || !sameStrings(matches, f.filteredCompletions) {
+		f.filteredCompletions = matches
+		f.completionBase = current
+		f.completionIdx = -1
+	}
+
+	return advanceInputCompletion(f, 1)
+}
+
+func advanceInputCompletion(f *formField, delta int) bool {
+	if len(f.filteredCompletions) == 0 {
+		f.filteredCompletions = matchInputCompletions(f.Completions, f.Input.Value())
+	}
+	if len(f.filteredCompletions) == 0 {
+		return false
+	}
+
+	if f.completionIdx < 0 {
+		if delta < 0 {
+			f.completionIdx = len(f.filteredCompletions) - 1
+		} else {
+			f.completionIdx = 0
+		}
+	} else {
+		f.completionIdx = (f.completionIdx + delta + len(f.filteredCompletions)) % len(f.filteredCompletions)
+	}
+
+	setInputCompletionValue(f, f.filteredCompletions[f.completionIdx])
+	return true
+}
+
+func acceptCurrentInputCompletion(f *formField) bool {
+	if len(f.filteredCompletions) == 0 {
+		f.filteredCompletions = matchInputCompletions(f.Completions, f.Input.Value())
+	}
+	if len(f.filteredCompletions) == 0 {
+		return false
+	}
+	if f.completionIdx < 0 {
+		f.completionIdx = 0
+	}
+	setInputCompletionValue(f, f.filteredCompletions[f.completionIdx])
+	return true
+}
+
+func setInputCompletionValue(f *formField, value string) {
+	f.Input.SetValue(value)
+	f.Input.CursorEnd()
+}
+
+func inputCompletionHighlightIndex(f formField) int {
+	if f.completionIdx >= 0 && f.completionIdx < len(f.filteredCompletions) {
+		return f.completionIdx
+	}
+	if len(f.filteredCompletions) == 0 {
+		return -1
+	}
+	return 0
+}
+
+func renderInputCompletionDropdown(completions []string, selectedIdx int) string {
+	var b strings.Builder
+	maxShow := min(6, len(completions))
 	for i := 0; i < maxShow; i++ {
-		c := completions[i]
+		value := completions[i]
 		if i == selectedIdx {
 			b.WriteString(lipgloss.NewStyle().
 				Background(tuistyles.ColorFeature).
 				Foreground(lipgloss.Color("#000000")).
-				Render(" "+c+" "))
+				Render(" " + value + " "))
 		} else {
 			b.WriteString(lipgloss.NewStyle().
 				Foreground(tuistyles.ColorMuted).
-				Render("  "+c))
+				Render("  " + value))
 		}
 		if i < maxShow-1 {
 			b.WriteString("\n")
 		}
 	}
 	if len(completions) > maxShow {
-		b.WriteString("\n" + lipgloss.NewStyle().
-			Foreground(tuistyles.ColorMuted).Italic(true).
+		b.WriteString("\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Italic(true).
 			Render(fmt.Sprintf("  ...%d more", len(completions)-maxShow)))
 	}
-	b.WriteString("\n" + lipgloss.NewStyle().
-		Foreground(tuistyles.ColorMuted).Italic(true).
-		Render("  Tab/Enter: accept  Ctrl+N/P: navigate  Esc: dismiss"))
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().Foreground(tuistyles.ColorMuted).Italic(true).
+		Render("  Tab: extend/cycle  Enter: accept  Ctrl+N/P: navigate"))
 	return b.String()
 }
 
-// getCurrentLine returns the text of the current line in the textarea.
-func getCurrentLine(ta *textarea.Model) string {
-	val := ta.Value()
-	row := ta.Line()
-	lines := strings.Split(val, "\n")
-	if row >= 0 && row < len(lines) {
-		return strings.TrimSpace(lines[row])
+func matchInputCompletions(completions []string, input string) []string {
+	if input == "" {
+		return append([]string(nil), completions...)
 	}
-	return ""
+	lowerInput := strings.ToLower(input)
+	var matches []string
+	for _, completion := range completions {
+		if strings.HasPrefix(strings.ToLower(completion), lowerInput) {
+			matches = append(matches, completion)
+		}
+	}
+	return matches
 }
 
-// replaceCurrentLine replaces the current line in the textarea with the given text.
-func replaceCurrentLine(ta *textarea.Model, text string) {
-	val := ta.Value()
-	row := ta.Line()
-	lines := strings.Split(val, "\n")
-	if row >= 0 && row < len(lines) {
-		lines[row] = text
-		ta.SetValue(strings.Join(lines, "\n"))
+func longestCommonPrefix(values []string) string {
+	if len(values) == 0 {
+		return ""
 	}
+	prefix := values[0]
+	for _, value := range values[1:] {
+		for !strings.HasPrefix(value, prefix) {
+			if prefix == "" {
+				return ""
+			}
+			prefix = prefix[:len(prefix)-1]
+		}
+	}
+	return prefix
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 // filterCompletions returns completions matching the given input (case-insensitive substring).
@@ -972,20 +1153,6 @@ func filterCompletions(completions []string, input string) []string {
 		}
 	}
 	return result
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 func splitLines(text string) []string {

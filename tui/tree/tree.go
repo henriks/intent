@@ -309,9 +309,3 @@ func (m Model) renderNode(node *TreeNode, selected bool) string {
 	return plainLine + pad
 }
 
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

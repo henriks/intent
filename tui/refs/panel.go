@@ -263,9 +263,3 @@ func (m Model) renderEntry(e refEntry, selected bool) string {
 	return line
 }
 
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

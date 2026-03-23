@@ -315,30 +315,10 @@ func (m Model) renderArtifact() string {
 		writeListField("In scope", art.InScope())
 		writeListField("Out of scope", art.OutOfScope())
 		writeRefField("Touches", art.Touches())
-		writeRefField("Specified by", art.SpecifiedBy())
-		writeRefField("Notes", art.Notes())
+		writeRefField("Specified by", derivedFeatureMirrorIDs(m.repo, art.ID, "specified_by"))
+		writeRefField("Notes", derivedFeatureMirrorIDs(m.repo, art.ID, "notes"))
 		if s := art.Supersedes(); s != "" {
 			writeField("Supersedes", s)
-		}
-
-		var linkedScenarios, linkedNotes []string
-		for _, ref := range m.repo.BacklinksTo(art.ID) {
-			if src := m.repo.GetByID(ref.SourceID); src != nil {
-				if ref.Field == "feature" {
-					switch src.Type {
-					case model.TypeScenario:
-						linkedScenarios = append(linkedScenarios, src.ID)
-					case model.TypeNote:
-						linkedNotes = append(linkedNotes, src.ID)
-					}
-				}
-			}
-		}
-		if len(linkedScenarios) > 0 {
-			writeRefField("Linked scenarios", linkedScenarios)
-		}
-		if len(linkedNotes) > 0 {
-			writeRefField("Linked notes", linkedNotes)
 		}
 
 	case model.TypeConcept:
