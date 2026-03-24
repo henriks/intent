@@ -1,6 +1,9 @@
 package repo
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hsaksela/intent/model"
@@ -110,4 +113,79 @@ func TestBacklinksTo(t *testing.T) {
 	if len(backlinks) < 3 {
 		t.Errorf("expected at least 3 backlinks to FEAT-checkout-retry, got %d", len(backlinks))
 	}
+}
+
+func TestRewriteAll_NormalizesSerializedFiles(t *testing.T) {
+	root := t.TempDir()
+	intentRoot := filepath.Join(root, ".intent")
+	if err := copyDir("../testdata/valid_repo/.intent", intentRoot); err != nil {
+		t.Fatalf("copyDir: %v", err)
+	}
+
+	featurePath := filepath.Join(intentRoot, "features", "FEAT-checkout-retry", "feature.md")
+	data, err := os.ReadFile(featurePath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	updated := strings.Replace(string(data),
+		"touches:\n  - CON-payment-attempt\n  - CON-checkout-session\n",
+		"touches: [CON-payment-attempt, CON-checkout-session]\n",
+		1,
+	)
+	if err := os.WriteFile(featurePath, []byte(updated), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	r, err := Open(intentRoot)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	candidates, err := r.RewriteCandidates()
+	if err != nil {
+		t.Fatalf("RewriteCandidates: %v", err)
+	}
+	if len(candidates) == 0 {
+		t.Fatal("expected rewrite candidate for flow-style YAML list")
+	}
+
+	changed, err := r.RewriteAll()
+	if err != nil {
+		t.Fatalf("RewriteAll: %v", err)
+	}
+	if len(changed) == 0 {
+		t.Fatal("expected RewriteAll to rewrite at least one artifact")
+	}
+
+	normalized, err := os.ReadFile(featurePath)
+	if err != nil {
+		t.Fatalf("ReadFile normalized: %v", err)
+	}
+	if strings.Contains(string(normalized), "touches: [") {
+		t.Fatalf("expected block-style YAML list after rewrite, got:\n%s", string(normalized))
+	}
+	if !strings.Contains(string(normalized), "touches:\n  - CON-payment-attempt\n  - CON-checkout-session\n") {
+		t.Fatalf("expected normalized list after rewrite, got:\n%s", string(normalized))
+	}
+}
+
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, info.Mode())
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode())
+	})
 }
