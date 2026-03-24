@@ -1,13 +1,16 @@
 package detail
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
-	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/hsaksela/intent/model"
 	"github.com/hsaksela/intent/repo"
@@ -29,7 +32,6 @@ type EditMode int
 const (
 	ModeView EditMode = iota
 	ModeEditMeta
-	ModeEditBody
 )
 
 // Model is the artifact detail/view panel.
@@ -40,9 +42,13 @@ type Model struct {
 	width    int
 	height   int
 
-	mode       EditMode
-	metaForm   MetadataForm
-	bodyEditor textarea.Model
+	mode     EditMode
+	metaForm MetadataForm
+}
+
+type bodyEditorFinishedMsg struct {
+	Path string
+	Err  error
 }
 
 // New creates a detail panel.
@@ -106,8 +112,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch m.mode {
 	case ModeEditMeta:
 		return m.updateEditMeta(msg)
-	case ModeEditBody:
-		return m.updateEditBody(msg)
 	default:
 		return m.updateView(msg)
 	}
@@ -115,6 +119,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case bodyEditorFinishedMsg:
+		changed, err := applyExternalBodyEdit(m.artifact, m.repo, msg.Path, msg.Err)
+		m.viewport.SetContent(m.renderArtifact())
+		if err != nil {
+			return m, func() tea.Msg { return SaveErrorMsg{Err: err} }
+		}
+		if changed {
+			return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }
+		}
+		return m, nil
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, key.NewBinding(key.WithKeys("e"))):
@@ -128,14 +142,11 @@ func (m Model) updateView(msg tea.Msg) (Model, tea.Cmd) {
 			if m.artifact == nil {
 				return m, func() tea.Msg { return NoArtifactMsg{} }
 			}
-			ta := textarea.New()
-			ta.SetValue(m.artifact.Body)
-			ta.SetWidth(m.width)
-			ta.SetHeight(m.height - 2)
-			ta.Focus()
-			m.bodyEditor = ta
-			m.mode = ModeEditBody
-			return m, ta.Focus()
+			cmd, err := startExternalBodyEdit(m.artifact)
+			if err != nil {
+				return m, func() tea.Msg { return SaveErrorMsg{Err: err} }
+			}
+			return m, cmd
 		}
 	}
 
@@ -174,34 +185,6 @@ func (m Model) updateEditMeta(msg tea.Msg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m Model) updateEditBody(msg tea.Msg) (Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		switch {
-		case key.Matches(msg, key.NewBinding(key.WithKeys("esc"))):
-			m.mode = ModeView
-			m.viewport.SetContent(m.renderArtifact())
-			return m, nil
-		case key.Matches(msg, key.NewBinding(key.WithKeys("ctrl+s"))):
-			m.artifact.Body = m.bodyEditor.Value()
-			setFieldOnNode(m.artifact, "updated", time.Now().Format("2006-01-02"))
-			if err := m.repo.WriteArtifact(m.artifact); err != nil {
-				m.mode = ModeView
-				m.viewport.SetContent(m.renderArtifact())
-				return m, func() tea.Msg { return SaveErrorMsg{Err: err} }
-			}
-			m.repo.Reload()
-			m.mode = ModeView
-			m.viewport.SetContent(m.renderArtifact())
-			return m, func() tea.Msg { return SavedMsg{ID: m.artifact.ID} }
-		}
-	}
-
-	var cmd tea.Cmd
-	m.bodyEditor, cmd = m.bodyEditor.Update(msg)
-	return m, cmd
-}
-
 func (m Model) View() string {
 	if m.artifact == nil {
 		return lipgloss.NewStyle().
@@ -218,11 +201,6 @@ func (m Model) View() string {
 			Foreground(tuistyles.ColorFeature).
 			Render("Editing: " + m.artifact.ID + "  (Esc cancel, Ctrl+S save)")
 		return header + "\n" + m.metaForm.View()
-	case ModeEditBody:
-		header := lipgloss.NewStyle().Bold(true).
-			Foreground(tuistyles.ColorFeature).
-			Render("Edit Body: " + m.artifact.ID + "  (Ctrl+S save, Esc cancel)")
-		return header + "\n" + m.bodyEditor.View()
 	default:
 		return m.viewport.View()
 	}
@@ -354,9 +332,98 @@ func (m Model) renderArtifact() string {
 		b.WriteString("\n")
 		b.WriteString(separator)
 		b.WriteString("\n\n")
-		bodyStyle := lipgloss.NewStyle().Foreground(tuistyles.ColorBright)
-		b.WriteString(bodyStyle.Render(art.Body))
+		b.WriteString(renderMarkdownBody(art.Body, max(20, w)))
 	}
 
 	return b.String()
+}
+
+func renderMarkdownBody(body string, width int) string {
+	renderer, err := glamour.NewTermRenderer(
+		glamour.WithStandardStyle("dark"),
+		glamour.WithWordWrap(width),
+		glamour.WithPreservedNewLines(),
+	)
+	if err != nil {
+		return lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(body)
+	}
+
+	out, err := renderer.Render(body)
+	if err != nil {
+		return lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(body)
+	}
+
+	return strings.TrimRight(out, "\n")
+}
+
+func startExternalBodyEdit(art *model.Artifact) (tea.Cmd, error) {
+	tmp, err := os.CreateTemp("", bodyEditTempPattern(art.ID))
+	if err != nil {
+		return nil, fmt.Errorf("create temp body file: %w", err)
+	}
+	path := tmp.Name()
+	if _, err := tmp.WriteString(art.Body); err != nil {
+		tmp.Close()
+		_ = os.Remove(path)
+		return nil, fmt.Errorf("write temp body file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(path)
+		return nil, fmt.Errorf("close temp body file: %w", err)
+	}
+
+	cmd := externalEditorCommand(path)
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		return bodyEditorFinishedMsg{Path: path, Err: err}
+	}), nil
+}
+
+func applyExternalBodyEdit(art *model.Artifact, r *repo.Repository, path string, editorErr error) (bool, error) {
+	defer func() { _ = os.Remove(path) }()
+
+	if editorErr != nil {
+		return false, fmt.Errorf("running editor: %w", editorErr)
+	}
+	if art == nil {
+		return false, fmt.Errorf("no artifact selected")
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("read edited body: %w", err)
+	}
+	newBody := string(data)
+	if newBody == art.Body {
+		return false, nil
+	}
+
+	art.Body = newBody
+	setFieldOnNode(art, "updated", time.Now().Format("2006-01-02"))
+	if err := r.WriteArtifact(art); err != nil {
+		return false, err
+	}
+	if err := r.Reload(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func externalEditorCommand(path string) *exec.Cmd {
+	editor := strings.TrimSpace(os.Getenv("VISUAL"))
+	if editor == "" {
+		editor = strings.TrimSpace(os.Getenv("EDITOR"))
+	}
+	if editor == "" {
+		editor = "vi"
+	}
+	return exec.Command("sh", "-c", editor+" "+shellQuote(path))
+}
+
+func bodyEditTempPattern(id string) string {
+	id = strings.ReplaceAll(id, string(os.PathSeparator), "-")
+	return "intent-" + id + "-*.md"
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

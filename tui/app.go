@@ -695,12 +695,9 @@ func (a *App) updateStatusBarMode() {
 	case a.detail.Mode() == detail.ModeEditMeta:
 		a.statusBar.Mode = "EDIT"
 		a.statusBar.Hints = "tab:next  esc:cancel"
-	case a.detail.Mode() == detail.ModeEditBody:
-		a.statusBar.Mode = "EDIT BODY"
-		a.statusBar.Hints = "ctrl+s:save  esc:cancel"
 	default:
 		a.statusBar.Mode = "BROWSE"
-		a.statusBar.Hints = "tab:pane  /:search  e:edit  ?:help  q:quit"
+		a.statusBar.Hints = "tab:pane  /:search  e:edit  b:body  ?:help  q:quit"
 	}
 }
 
@@ -730,7 +727,7 @@ func (a App) renderHelp() string {
 		line("/", "Search artifacts"),
 		line("n", "New artifact"),
 		line("e", "Edit metadata (in detail view)"),
-		line("b", "Edit body (in detail view)"),
+		line("b", "Edit body in $EDITOR"),
 		line("Ctrl+S", "Save (in edit mode)"),
 		line("Esc", "Cancel / close overlay"),
 		"",

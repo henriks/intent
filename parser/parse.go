@@ -266,6 +266,8 @@ func Serialize(art *model.Artifact) (string, error) {
 
 	buf.WriteString("---\n")
 
+	normalizeNodeForSerialize(art.RawFrontMatter)
+
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(art.RawFrontMatter); err != nil {
@@ -284,4 +286,16 @@ func Serialize(art *model.Artifact) (string, error) {
 	}
 
 	return buf.String(), nil
+}
+
+func normalizeNodeForSerialize(node *yaml.Node) {
+	if node == nil {
+		return
+	}
+	if node.Kind == yaml.SequenceNode {
+		node.Style &^= yaml.FlowStyle
+	}
+	for _, child := range node.Content {
+		normalizeNodeForSerialize(child)
+	}
 }

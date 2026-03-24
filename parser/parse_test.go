@@ -240,6 +240,42 @@ func TestAddRemoveItem(t *testing.T) {
 	}
 }
 
+func TestSerialize_ListsUseBlockStyle(t *testing.T) {
+	content := `---
+id: FEAT-flow-style
+type: feature
+title: Flow style feature
+status: draft
+outcome: Example
+touches: [CON-one, CON-two]
+in_scope: [first, second]
+---
+`
+
+	art, err := ParseFile(content, "feature.md")
+	if err != nil {
+		t.Fatalf("ParseFile: %v", err)
+	}
+
+	serialized, err := Serialize(art)
+	if err != nil {
+		t.Fatalf("Serialize: %v", err)
+	}
+
+	if strings.Contains(serialized, "touches: [") {
+		t.Fatalf("expected touches list to serialize in block style, got:\n%s", serialized)
+	}
+	if strings.Contains(serialized, "in_scope: [") {
+		t.Fatalf("expected in_scope list to serialize in block style, got:\n%s", serialized)
+	}
+	if !strings.Contains(serialized, "touches:\n  - CON-one\n  - CON-two\n") {
+		t.Fatalf("expected block-style touches list, got:\n%s", serialized)
+	}
+	if !strings.Contains(serialized, "in_scope:\n  - first\n  - second\n") {
+		t.Fatalf("expected block-style in_scope list, got:\n%s", serialized)
+	}
+}
+
 func TestRenameReference(t *testing.T) {
 	content := readTestFile(t, "../testdata/valid_repo/.intent/features/FEAT-checkout-retry/feature.md")
 	art, err := ParseFile(content, "feature.md")
