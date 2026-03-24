@@ -305,7 +305,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.prevFocus = a.focus // #10: remember
 			detailWidth := a.width - a.treeWidth()
 			mainHeight := a.height - 1
-			a.search = search.New(a.repo, detailWidth-2, mainHeight-2)
+			searchPanelW, searchPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
+			searchContentW, searchContentH := innerBoxSize(searchPanelW, searchPanelH)
+			a.search = search.New(a.repo, searchContentW, searchContentH)
 			a.searchOpen = true
 			a.focus = FocusSearch
 			a.updateStatusBarMode()
@@ -318,7 +320,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
-				a.validation = validation.New(a.repo, detailWidth-2, a.bottomHeight()-2)
+				bottomPanelW, bottomPanelH := boxedPanelSize(detailWidth-2, a.bottomHeight()-2)
+				bottomContentW, bottomContentH := innerBoxSize(bottomPanelW, bottomPanelH)
+				a.validation = validation.New(a.repo, bottomContentW, bottomContentH)
 				a.bottomPanel = BottomValidation
 				a.focus = FocusBottom
 			}
@@ -333,7 +337,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
-				a.refsPanel = refs.New(a.repo, a.statusBar.ArtifactID, detailWidth-2, a.bottomHeight()-2)
+				bottomPanelW, bottomPanelH := boxedPanelSize(detailWidth-2, a.bottomHeight()-2)
+				bottomContentW, bottomContentH := innerBoxSize(bottomPanelW, bottomPanelH)
+				a.refsPanel = refs.New(a.repo, a.statusBar.ArtifactID, bottomContentW, bottomContentH)
 				a.bottomPanel = BottomRefs
 				a.focus = FocusBottom
 			}
@@ -348,7 +354,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				a.prevFocus = a.focus // #10: remember
 				detailWidth := a.width - a.treeWidth()
-				a.impactPanel = impact.New(a.repo, a.statusBar.ArtifactID, detailWidth-2, a.bottomHeight()-2)
+				bottomPanelW, bottomPanelH := boxedPanelSize(detailWidth-2, a.bottomHeight()-2)
+				bottomContentW, bottomContentH := innerBoxSize(bottomPanelW, bottomPanelH)
+				a.impactPanel = impact.New(a.repo, a.statusBar.ArtifactID, bottomContentW, bottomContentH)
 				a.bottomPanel = BottomImpact
 				a.focus = FocusBottom
 			}
@@ -370,7 +378,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.prevFocus = a.focus // #10: remember
 			detailWidth := a.width - a.treeWidth()
 			mainHeight := a.height - 1
-			a.newDialog = dialog.NewArtifactDialog(a.repo, a.statusBar.ArtifactID, detailWidth-2, mainHeight-2)
+			dialogPanelW, dialogPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
+			dialogContentW, dialogContentH := innerBoxSize(dialogPanelW, dialogPanelH)
+			a.newDialog = dialog.NewArtifactDialog(a.repo, a.statusBar.ArtifactID, dialogContentW, dialogContentH)
 			a.newDialogOpen = true
 			a.updateStatusBarMode()
 			return a, a.newDialog.Init()
@@ -444,6 +454,7 @@ func (a App) View() tea.View {
 	treeWidth := a.treeWidth()
 	detailWidth := a.width - treeWidth
 	mainHeight := a.height - 1 // 1 for status bar
+	treePanelW, treePanelH := boxedPanelSize(treeWidth-2, mainHeight-2)
 
 	// Render tree panel (full main height).
 	treeBorder := styles.InactiveBorderStyle
@@ -451,8 +462,8 @@ func (a App) View() tea.View {
 		treeBorder = styles.ActiveBorderStyle
 	}
 	treeView := treeBorder.
-		Width(treeWidth - 2).
-		Height(mainHeight - 2).
+		Width(treePanelW).
+		Height(treePanelH).
 		Render(a.tree.View())
 	treeView = zone.Mark("panel-tree", treeView)
 
@@ -461,6 +472,8 @@ func (a App) View() tea.View {
 	if a.bottomPanel != BottomNone {
 		detailH := a.detailHeight()
 		bottomH := a.bottomHeight()
+		detailPanelW, detailPanelH := boxedPanelSize(detailWidth-2, detailH-2)
+		bottomPanelW, bottomPanelH := boxedPanelSize(detailWidth-2, bottomH-2)
 
 		// Detail panel (upper right).
 		detailBorder := styles.InactiveBorderStyle
@@ -468,8 +481,8 @@ func (a App) View() tea.View {
 			detailBorder = styles.ActiveBorderStyle
 		}
 		detailView := detailBorder.
-			Width(detailWidth - 2).
-			Height(detailH - 2).
+			Width(detailPanelW).
+			Height(detailPanelH).
 			Render(a.detail.View())
 		detailView = zone.Mark("panel-detail", detailView)
 
@@ -488,21 +501,22 @@ func (a App) View() tea.View {
 			bottomContent = a.impactPanel.View()
 		}
 		bottomView := bottomBorder.
-			Width(detailWidth - 2).
-			Height(bottomH - 2).
+			Width(bottomPanelW).
+			Height(bottomPanelH).
 			Render(bottomContent)
 		bottomView = zone.Mark("panel-bottom", bottomView)
 
 		rightView = lipgloss.JoinVertical(lipgloss.Left, detailView, bottomView)
 	} else {
+		detailPanelW, detailPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
 		// Detail takes full height.
 		detailBorder := styles.InactiveBorderStyle
 		if a.focus == FocusDetail {
 			detailBorder = styles.ActiveBorderStyle
 		}
 		detailView := detailBorder.
-			Width(detailWidth - 2).
-			Height(mainHeight - 2).
+			Width(detailPanelW).
+			Height(detailPanelH).
 			Render(a.detail.View())
 		detailView = zone.Mark("panel-detail", detailView)
 		rightView = detailView
@@ -510,28 +524,31 @@ func (a App) View() tea.View {
 
 	// Search overlay replaces right side.
 	if a.searchOpen {
+		searchPanelW, searchPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
 		searchBorder := styles.ActiveBorderStyle
 		rightView = searchBorder.
-			Width(detailWidth - 2).
-			Height(mainHeight - 2).
+			Width(searchPanelW).
+			Height(searchPanelH).
 			Render(a.search.View())
 	}
 
 	// Help overlay replaces right side.
 	if a.helpOpen {
+		helpPanelW, helpPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
 		helpBorder := styles.ActiveBorderStyle
 		rightView = helpBorder.
-			Width(detailWidth - 2).
-			Height(mainHeight - 2).
+			Width(helpPanelW).
+			Height(helpPanelH).
 			Render(a.renderHelp())
 	}
 
 	// New-artifact dialog replaces right side.
 	if a.newDialogOpen {
+		dialogPanelW, dialogPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
 		dialogBorder := styles.ActiveBorderStyle
 		rightView = dialogBorder.
-			Width(detailWidth - 2).
-			Height(mainHeight - 2).
+			Width(dialogPanelW).
+			Height(dialogPanelH).
 			Render(a.newDialog.View())
 	}
 
@@ -557,38 +574,61 @@ func (a *App) relayout() {
 		mainHeight = 4
 	}
 
-	treeContentH := mainHeight - 2
-	a.tree.SetSize(treeWidth-2, treeContentH)
+	treePanelW, treePanelH := boxedPanelSize(treeWidth-2, mainHeight-2)
+	treeContentW, treeContentH := innerBoxSize(treePanelW, treePanelH)
+	a.tree.SetSize(treeContentW, treeContentH)
 
 	if a.bottomPanel != BottomNone {
-		detailH := a.detailHeight() - 2
-		bottomH := a.bottomHeight() - 2
-		if detailH < 2 {
-			detailH = 2
-		}
-		if bottomH < 2 {
-			bottomH = 2
-		}
-		a.detail.SetSize(detailWidth-2, detailH)
+		detailPanelW, detailPanelH := boxedPanelSize(detailWidth-2, a.detailHeight()-2)
+		bottomPanelW, bottomPanelH := boxedPanelSize(detailWidth-2, a.bottomHeight()-2)
+		detailContentW, detailContentH := innerBoxSize(detailPanelW, detailPanelH)
+		bottomContentW, bottomContentH := innerBoxSize(bottomPanelW, bottomPanelH)
+		a.detail.SetSize(detailContentW, detailContentH)
 		switch a.bottomPanel {
 		case BottomValidation:
-			a.validation.SetSize(detailWidth-2, bottomH)
+			a.validation.SetSize(bottomContentW, bottomContentH)
 		case BottomRefs:
-			a.refsPanel.SetSize(detailWidth-2, bottomH)
+			a.refsPanel.SetSize(bottomContentW, bottomContentH)
 		case BottomImpact:
-			a.impactPanel.SetSize(detailWidth-2, bottomH)
+			a.impactPanel.SetSize(bottomContentW, bottomContentH)
 		}
 	} else {
-		a.detail.SetSize(detailWidth-2, mainHeight-2)
+		detailPanelW, detailPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
+		detailContentW, detailContentH := innerBoxSize(detailPanelW, detailPanelH)
+		a.detail.SetSize(detailContentW, detailContentH)
 	}
 
 	a.statusBar.Width = a.width
 
 	if !a.ready {
-		a.tree = tree.New(a.repo, treeWidth-2, treeContentH)
-		a.detail = detail.New(a.repo, detailWidth-2, mainHeight-2)
+		detailPanelW, detailPanelH := boxedPanelSize(detailWidth-2, mainHeight-2)
+		detailContentW, detailContentH := innerBoxSize(detailPanelW, detailPanelH)
+		a.tree = tree.New(a.repo, treeContentW, treeContentH)
+		a.detail = detail.New(a.repo, detailContentW, detailContentH)
 		a.statusBar = statusbar.New(a.width)
 	}
+}
+
+func boxedPanelSize(w, h int) (int, int) {
+	if w < 2 {
+		w = 2
+	}
+	if h < 2 {
+		h = 2
+	}
+	return w, h
+}
+
+func innerBoxSize(w, h int) (int, int) {
+	w -= 2
+	h -= 2
+	if w < 0 {
+		w = 0
+	}
+	if h < 0 {
+		h = 0
+	}
+	return w, h
 }
 
 func (a App) treeWidth() int {

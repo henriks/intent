@@ -262,22 +262,35 @@ func (m Model) renderNode(node *TreeNode, selected bool) string {
 		badgeText = " [" + tuistyles.TypeBadge(node.Type) + "]"
 	}
 
-	// Compute the plain-text line for width calculations.
-	plainLine := indent + prefix + label + badgeText
+	visiblePrefix := indent + prefix
+	labelRendered := label
+	showBadge := badgeText != ""
 
-	// Truncate to fit width.
+	plainLine := visiblePrefix + labelRendered + badgeText
+
+	// Truncate to fit width. If truncation is needed, ellipsize the label and
+	// hide the trailing type badge behind the ellipsis.
 	if len([]rune(plainLine)) > m.width {
-		// Truncate label to make room, keeping indent+prefix and badge.
-		overhead := len([]rune(indent+prefix)) + len([]rune(badgeText)) + 1 // +1 for ellipsis
-		maxLabel := m.width - overhead
+		showBadge = false
+		maxLabel := m.width - len([]rune(visiblePrefix)) - 1 // +1 for ellipsis
 		if maxLabel < 0 {
 			maxLabel = 0
 		}
 		labelRunes := []rune(label)
 		if len(labelRunes) > maxLabel {
-			label = string(labelRunes[:maxLabel]) + "…"
+			labelRendered = string(labelRunes[:maxLabel]) + "…"
+		} else {
+			labelRendered = label + "…"
 		}
-		plainLine = indent + prefix + label + badgeText
+		plainLine = visiblePrefix + labelRendered
+		if len([]rune(plainLine)) > m.width {
+			runes := []rune(plainLine)
+			if m.width <= 0 {
+				plainLine = ""
+			} else if len(runes) > m.width {
+				plainLine = string(runes[:m.width])
+			}
+		}
 	}
 
 	// Pad to full width.
@@ -301,11 +314,17 @@ func (m Model) renderNode(node *TreeNode, selected bool) string {
 
 	if node.ArtifactID != "" {
 		color := tuistyles.TypeColor(node.Type)
-		styledBadge := lipgloss.NewStyle().Foreground(color).Render(badgeText)
-		styledLabel := lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(indent + prefix + label)
-		return styledLabel + styledBadge + pad
+		labelText := plainLine
+		if showBadge {
+			labelText = visiblePrefix + labelRendered
+		}
+		styledLabel := lipgloss.NewStyle().Foreground(tuistyles.ColorBright).Render(labelText)
+		if showBadge {
+			styledBadge := lipgloss.NewStyle().Foreground(color).Render(badgeText)
+			return styledLabel + styledBadge + pad
+		}
+		return styledLabel + pad
 	}
 
 	return plainLine + pad
 }
-
