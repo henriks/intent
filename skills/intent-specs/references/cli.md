@@ -15,30 +15,31 @@ required by this skill.
 ## Choose a query for a question
 
 Examples below use `intent` to stand for the compatible executable. `--root`
-names the specification directory itself. It can be omitted when discovery finds
-the correct `.intent` directory; an explicit root is useful in monorepos or when
-the working directory differs from the application being specified.
+names the specification directory itself. Without `--root` or `INTENT_ROOT`, the
+CLI searches the current directory and its ancestors for the nearest `specs/`.
+Use `--root specs` explicitly when useful, or select another directory with
+`--root` or `INTENT_ROOT`. An established root can use any directory name.
 
 ```sh
 # Find relevant entities. Every text term must match ID, title, or body.
-intent --root .intent query --type capability
-intent --root .intent query --text "invitation recipient"
-intent --root .intent get CAP-invitations
+intent --root specs query --type capability
+intent --root specs query --text "invitation recipient"
+intent --root specs get CAP-invitations
 
 # Which obligations govern a capability? Which assumptions does one rely on?
-intent --root .intent backlinks CAP-invitations --relation specifies
-intent --root .intent refs REQ-admission --relation assumes
+intent --root specs backlinks CAP-invitations --relation specifies
+intent --root specs refs REQ-admission --relation assumes
 
 # Prose references and typed edges together, including incoming mentions.
-intent --root .intent refs CAP-invitations
-intent --root .intent backlinks CAP-invitations
+intent --root specs refs CAP-invitations
+intent --root specs backlinks CAP-invitations
 
 # Context, with visible traversal boundaries. Expand only as needed.
-intent --root .intent traverse CAP-invitations --direction both --depth 2
-intent --root .intent traverse REQ-admission --direction in --relation refines --depth 1
+intent --root specs traverse CAP-invitations --direction both --depth 2
+intent --root specs traverse REQ-admission --direction in --relation refines --depth 1
 
 # Graph and supported contract checks after a coherent edit batch.
-intent --root .intent validate
+intent --root specs validate
 ```
 
 Relationship filters can be repeated or comma-separated. Names are `part_of`,
@@ -54,6 +55,9 @@ Metadata queries and typed-only edge queries avoid loading all bodies. Add
 `--body` to `query` when full text is needed in the result. `get` includes the
 original body. Traversal includes bodies for reached entities. The CLI does not
 render Markdown or edit any files.
+
+Mermaid blocks are returned as original body text. Their contents do not create
+graph edges, and validation does not check Mermaid syntax or diagram semantics.
 
 `validate` also checks recognized JSON Schema contracts: `*.schema.json`,
 `*.schema.yaml`, and `*.schema.yml` under the root or linked by entities, and closed

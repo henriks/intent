@@ -119,7 +119,8 @@ after intent is accepted, subsequent changes proceed from intent to code.
 
 ## Preserve continuity
 
-For a substantial investigation, keep a compact record outside `.intent`, using
+For a substantial investigation, keep a compact record outside the specification
+root (normally `specs/`), using
 the repository's established documentation location or a file such as
 `docs/spec-discovery.md`. Include:
 

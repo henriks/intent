@@ -16,7 +16,7 @@ impl Project {
     }
 
     fn root(&self) -> std::path::PathBuf {
-        self.directory.path().join(".intent")
+        self.directory.path().join("specs")
     }
 
     fn file(&self, path: &str, source: &str) {
@@ -502,21 +502,77 @@ fn external_file_references_remain_terminal_and_invalid_entity_targets_are_repor
 #[test]
 fn discovery_works_from_nested_directories_and_explicit_roots_override_the_environment() {
     let project = Project::sample();
+    let old_root = project.directory.path().join(".intent");
+    fs::create_dir(&old_root).unwrap();
+    fs::write(
+        old_root.join("ignored.md"),
+        "Not the selected specification",
+    )
+    .unwrap();
     let nested = project.directory.path().join("src/nested");
     fs::create_dir_all(&nested).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
         .current_dir(&nested)
         .env_remove("INTENT_ROOT")
-        .arg("query")
+        .args(["query", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        response["root"],
+        project.root().canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(response["data"]["entities"].as_array().unwrap().len(), 6);
+
+    let nearest = project.directory.path().join("src/specs");
+    fs::create_dir(&nearest).unwrap();
+    fs::write(
+        nearest.join("local.md"),
+        "---\nid: CAP-local\ntype: capability\ntitle: Local\n---\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .current_dir(&nested)
+        .env_remove("INTENT_ROOT")
+        .args(["query", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        response["root"],
+        nearest.canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(response["data"]["entities"][0]["id"], "CAP-local");
+
+    let configured = project.directory.path().join("custom-specification");
+    fs::create_dir(&configured).unwrap();
+    fs::write(
+        configured.join("custom.md"),
+        "---\nid: CAP-custom\ntype: capability\ntitle: Custom\n---\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .current_dir(&nested)
+        .env("INTENT_ROOT", &configured)
+        .args(["query", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        response["root"],
+        configured.canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(response["data"]["entities"][0]["id"], "CAP-custom");
+
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
         .current_dir(&nested)
         .env("INTENT_ROOT", "nonexistent")
         .arg("--root")
         .arg(project.root())
-        .arg("validate")
+        .args(["validate", "--json"])
         .output()
         .unwrap();
     assert!(
@@ -524,6 +580,12 @@ fn discovery_works_from_nested_directories_and_explicit_roots_override_the_envir
         "{}",
         String::from_utf8_lossy(&output.stdout)
     );
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        response["root"],
+        project.root().canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(response["data"]["entities"], 6);
 }
 
 #[test]

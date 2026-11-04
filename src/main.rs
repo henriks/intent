@@ -15,7 +15,7 @@ mod output;
     about = "Read-only queries and validation for a Markdown specification graph"
 )]
 struct Cli {
-    /// Specification directory; otherwise discover .intent in this directory or an ancestor
+    /// Specification directory; otherwise discover specs in this directory or an ancestor
     #[arg(long, global = true, value_name = "DIRECTORY")]
     root: Option<PathBuf>,
     /// Return the structured v2 JSON response instead of concise text

@@ -21,7 +21,7 @@ needed by the operation. There is no persistent index.
 ### Discover
 
 Choose the root from an explicit directory, INTENT_ROOT, or the nearest ancestor
-containing .intent, in that order. Recursively enumerate Markdown files in a
+containing specs, in that order. Recursively enumerate Markdown files in a
 deterministic order. Report unreadable entries and symbolic links.
 
 ### Load

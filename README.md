@@ -8,7 +8,7 @@ reconciled intent.
 This branch starts v2 from a clean slate. The previous Go application and TUI
 remain in Git history. The working explanation, research, ontology, and authoring
 guidelines are in [v2.md](v2.md). The repository's own specification is in
-[.intent](.intent).
+[specs](specs).
 
 ## Build and run
 
@@ -25,8 +25,27 @@ Use `cargo install --path . --locked` to install the `intent` executable.
 
 ## Specification format
 
-Store one entity per Markdown file anywhere below `.intent/`. Each file begins
-with YAML front matter containing a stable `id`, `type`, and `title`:
+Use `specs/` for new specifications. Start with one entity per Markdown file
+directly under it, using descriptive lowercase filenames with hyphens as needed.
+For example:
+
+```text
+specs/
+  membership.md
+  invitations.md
+  invitation-admission.md
+  contracts/
+    invitation.schema.json
+```
+
+Add folders for related subject matter when the set grows. Entity types come
+from front matter, so folders for capabilities, requirements, or assumptions are
+optional. Existing projects can keep their agreed root and useful layout. The
+CLI discovers `specs/` automatically; use `--root` or `INTENT_ROOT` to select a
+different directory. See [root discovery](#root-discovery).
+
+Each entity file begins with YAML front matter containing a stable `id`, `type`,
+and `title`:
 
 ```markdown
 ---
@@ -43,7 +62,7 @@ refines:
 ## Statement
 
 Accepting an invitation grants membership in its target project through
-[Membership's Grant action](../capabilities/membership.md#grant).
+[Membership's Grant action](membership.md#grant).
 ```
 
 The example is schematic: all referenced entities must also exist. There are three
@@ -120,11 +139,14 @@ names one of the duplicate files directly.
 `--root DIRECTORY` names the specification directory itself, not its parent:
 
 ```sh
-intent --root /path/to/project/.intent validate
+intent --root /path/to/project/specs validate
 ```
 
 Otherwise `INTENT_ROOT` is used, if set. Without either, the CLI searches the current
-directory and its ancestors for `.intent`. Scanning is recursive and deterministic.
+directory and its ancestors for `specs/`, selecting the nearest one. The
+unqualified examples above use this discovery. An explicit root can have any
+directory name.
+Scanning is recursive and deterministic.
 Every `.md` file under the specification root is expected to be an entity; keep
 general documentation outside it. Discovery does not follow symbolic links and
 reports them as errors rather than silently omitting potential entities.
@@ -156,7 +178,7 @@ The command-specific content is:
 For example, a successful validation response can be:
 
 ```text
-Root: /project/.intent
+Root: /project/specs
 Scope: validate
 Valid: 12 entities, 24 edges, 0 schema sources (12/12 entity files loaded)
 Checked: metadata, typed relationships, local links, JSON Schema declarations
@@ -253,6 +275,27 @@ supported. Ordinary local file links are
 checked for existence. A fragment into an external Markdown file is checked by
 reading its headings, without adding it to the specification graph.
 
+## Mermaid diagrams
+
+Entity bodies may contain closed `mermaid` fences. Prefer sequence diagrams for
+interactions between actors and capabilities; state diagrams, flowcharts, and
+other views can clarify lifecycles, decisions, or domain relationships. Keep each
+diagram with the behavior it describes and use the specification's terminology.
+Mermaid's [sequence syntax guide](https://mermaid.js.org/syntax/sequenceDiagram.html)
+describes participants, messages, alternatives, loops, and parallel activity.
+
+State whether a diagram illustrates one scenario or expresses a general rule.
+Reconcile it with the prose, keeping obligations, assumptions, error behavior, and
+open questions explicit. Diagram participants should describe domain roles or
+external boundaries rather than prescribe internal classes, tables, or services.
+
+The CLI returns Mermaid blocks as original Markdown. It does not render them,
+validate Mermaid syntax, or derive graph relationships from labels and arrows.
+Put ordinary file links outside the fence so the reference checker can see them.
+See the skill's [diagram guide](skills/intent-specs/references/diagrams.md) for a
+sequence example and authoring guidance. CLI syntax validation remains a separate
+future decision.
+
 ## Validation
 
 The first implementation checks schema shape, duplicate IDs, typed endpoint
@@ -274,7 +317,7 @@ Contracts can be native files or small schema blocks embedded in entity bodies.
 Native files named `*.schema.json`, `*.schema.yaml`, or `*.schema.yml` are checked
 when they are under the specification root or referenced by an entity. A file
 referred to more than once is checked once. Files may live in a directory such as
-`.intent/contracts/`; they do not have Intent front matter or become graph entities.
+`specs/contracts/`; they do not have Intent front matter or become graph entities.
 Other JSON/YAML files are not automatically treated as schemas.
 
 Embedded schemas use closed fences explicitly labelled `json-schema` or

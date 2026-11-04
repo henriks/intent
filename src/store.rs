@@ -70,14 +70,14 @@ pub fn discover(explicit: Option<&Path>) -> io::Result<PathBuf> {
     }
     let current = env::current_dir()?;
     for ancestor in current.ancestors() {
-        let candidate = ancestor.join(".intent");
+        let candidate = ancestor.join("specs");
         if candidate.is_dir() {
             return directory(&candidate);
         }
     }
     Err(io::Error::new(
         io::ErrorKind::NotFound,
-        "No .intent directory found; use --root <specification-directory>",
+        "No specs directory found; use --root <specification-directory>",
     ))
 }
 

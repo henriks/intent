@@ -63,7 +63,7 @@ Requirements and capability actions, and point to the structural contract.
 
 Use a native file when a contract is substantial, shared, or consumed by other
 tools. Reuse the repository's established contract location, or use a directory
-such as `.intent/contracts/`. JSON Schema files named `*.schema.json`,
+such as `specs/contracts/`. JSON Schema files named `*.schema.json`,
 `*.schema.yaml`, or `*.schema.yml` are recognized by the current Intent validator.
 OpenAPI documents keep their own native form, such as `openapi.yaml`.
 
@@ -87,7 +87,8 @@ files needed to understand the contract without the original source tree.
 
 The governing Requirement identifies the operation, applicable request/response
 or message, and the contract's role. Link to a native contract as an ordinary file,
-for example `[Request shape](../contracts/create.schema.json)`. Name an OpenAPI
+for example `[Request shape](contracts/create.schema.json)` from a requirement
+directly under `specs/`. Name an OpenAPI
 `operationId` or a JSON Pointer in prose when useful. Do not append JSON Pointer
 fragments to non-Markdown file links: the current graph link checker interprets
 fragments as Markdown section references. Native schema `$ref` pointers still use

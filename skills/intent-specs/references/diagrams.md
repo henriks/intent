@@ -1,0 +1,90 @@
+# Mermaid diagrams in specifications
+
+Use a diagram when it helps the user and agent understand or challenge behavior.
+Store the editable source in a closed `mermaid` fence in the owning entity's
+Markdown body. Keep local lifecycle views with the Capability, and views of
+cross-capability interactions with their governing Requirement. Avoid a separate
+diagram copy that must be maintained alongside the specification.
+
+## Choose the view
+
+| View | Useful question |
+| --- | --- |
+| Sequence diagram | Which actors and capabilities interact, through which actions, and with what ordering and responses? |
+| State diagram | Which lifecycle transitions are permitted, and under which conditions? |
+| Flowchart | Which decisions lead to which observable outcomes? |
+| Entity relationship or class diagram | Which domain identities and relationships are needed to explain behavior? |
+
+Prefer sequence diagrams for interactions. Other Mermaid diagram types are welcome
+when they answer a specific specification question. Keep every view at the domain
+or external-interface level: a class diagram need not prescribe program classes,
+and an entity relationship diagram need not prescribe database tables. A finite
+state diagram may show a useful lifecycle abstraction without describing every
+value in a Capability's abstract state.
+
+## Author and review
+
+- Name participants with the specification's actors, capabilities, and external
+  systems. Use their established action names and terminology. Put ordinary
+  Markdown links to the relevant entity files outside the fence; labels and arrows
+  inside it are not graph references or typed relationships.
+- Give each diagram a clear scope. Say whether it illustrates one scenario or
+  states a general behavioral rule. A successful trace does not establish failure
+  handling or every permitted interaction.
+- In sequence diagrams, use `alt`/`else` for alternatives, `opt` for an optional
+  interaction, `loop` for repetition, and `par` for parallel activity when the
+  intended behavior calls for them. Avoid making independent work look obligatorily
+  sequential. Define conditions, delivery, retries, atomicity, and failure
+  guarantees explicitly in the surrounding specification; arrows alone do not
+  establish those properties. See the [sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html).
+- Keep one focused interaction readable. Separate substantial failure or recovery
+  flows when putting everything in one diagram obscures the decisions. Label
+  unresolved behavior as an open question rather than drawing an invented answer.
+- Reconcile prose and diagrams together when intent changes. Explain the normative
+  trigger, conditions, obligations, and outcomes in prose where needed to make
+  the behavior unambiguous. Resolve contradictions while authoring; do not silently
+  choose one representation as the winner or duplicate an entire spec in diagrams.
+
+During reconstruction, use a small diagram as an interview aid: walk through the
+participants and messages with the user, challenge the happy path with a failure
+or competing action, and capture the agreed general rules in the owning entities.
+Observed implementation calls are evidence, not automatically required messages
+in the intended interaction.
+
+## Example
+
+In `specs/admission.md`, use `[Invitations](invitations.md)` and
+`[Membership](membership.md)` in the surrounding prose. The following is an
+illustrative successful interaction after acceptance and grant both succeed;
+it does not decide the partial-failure or atomicity policy:
+
+```mermaid
+sequenceDiagram
+    actor Invitee
+    participant Application
+    participant Invitations
+    participant Membership
+    Invitee->>Application: Accept invitation
+    Application->>Invitations: Accept
+    Invitations-->>Application: Recipient and target
+    Application->>Membership: Grant membership for recipient and target
+    Membership-->>Application: Membership exists
+    Application-->>Invitee: Acceptance completed
+```
+
+`Application` denotes the software boundary. The arrows show abstract actions,
+not prescribed internal function calls or services. Record the actual interface
+and any guarantees beyond this successful trace in the governing specification.
+
+## Tooling boundary
+
+The Intent CLI returns Mermaid source unchanged as part of entity bodies. It
+does not render diagrams, check their syntax, or infer graph edges from them.
+Use an available Mermaid-aware editor or parser for syntax checks when useful;
+report the actual check performed. A successful `intent validate` does not
+establish diagram validity or consistency with prose. Mermaid validation support
+is a separate tooling decision.
+
+Consult Mermaid's [state diagram](https://mermaid.js.org/syntax/stateDiagram.html),
+[flowchart](https://mermaid.js.org/syntax/flowchart.html), and
+[other diagram references](https://mermaid.js.org/intro/) for syntax as needed.

@@ -2,10 +2,29 @@
 
 ## Files and identity
 
-Use the project's established specification root, normally `.intent/`. Each
-entity has one Markdown file with leading YAML front matter. Its ID is canonical
-and stable across title and path changes. One commitment has one authoritative
-home; other descriptions reference it.
+Use `specs/` for a new specification, or follow the project's agreed existing root.
+Start with one Markdown file per entity directly under that root. Prefer
+descriptive lowercase filenames with hyphens where needed, such as `membership.md`
+or `invitation-admission.md`. Add subject-area folders when they improve browsing;
+the `type` field already classifies entities, so separate type folders are not
+required. Preserve a useful existing layout unless reorganizing it is in scope.
+
+For example:
+
+```text
+specs/
+  membership.md
+  invitations.md
+  invitation-admission.md
+  contracts/
+    invitation.schema.json
+```
+
+Each entity file has leading YAML front matter. Its ID is canonical and stable
+across title and path changes; a filename need not include the ID or its type
+prefix. One commitment has one authoritative home; other descriptions reference
+it. The CLI discovers `specs/` automatically; see the [CLI guide](cli.md) for
+selecting another root with `--root` or `INTENT_ROOT`.
 
 Required fields are `id`, `type`, and `title`. Only these optional relationship
 fields are supported: `part_of`, `specifies`, `refines`, `assumes`. Their values
@@ -68,7 +87,7 @@ conditions, and consequences; the links do not imply sequencing or atomicity.
 ## Ordinary references
 
 Use relative, single-line inline links such as
-`[Membership](../capabilities/membership.md)`. These are file references, not
+`[Membership](membership.md)`. These are file references, not
 typed claims. IDs in relationship fields and paths in explanatory links serve
 different purposes. Update path links when moving files; keep IDs stable.
 
@@ -94,7 +113,7 @@ Keep behavioral obligations such as permissions, error selection, ordering, and
 state changes in prose where the contract format does not express them.
 
 Native JSON Schema files named `*.schema.json`, `*.schema.yaml`, or `*.schema.yml`
-can live under `.intent/contracts/` or in an established location linked by the
+can live under `specs/contracts/` or in an established location linked by the
 entities. They have no Intent front matter. Closed `json-schema` and `yaml-schema`
 fences in entity bodies are another recognized schema source. Declare `$schema`
 when possible. Ordinary `json` examples remain data, not schema declarations.
@@ -104,6 +123,19 @@ does not validate payload examples or application `$ref` resolution. OpenAPI
 documents need OpenAPI-specific checks; use their native format rather than
 mislabeling them as JSON Schema. An inferred interface's constraints still need
 semantic review and resolution of material uncertainties with the user.
+
+## Diagrams
+
+Use closed `mermaid` fences in entity bodies when a visual explanation helps.
+Sequence diagrams are especially useful for interactions across capabilities;
+state diagrams can clarify a lifecycle, and flowcharts can clarify branching.
+Keep the diagram with the behavior it describes and reconcile it with the prose.
+Use the [diagram guide](diagrams.md) for scope, authoring, and an example.
+
+Diagrams do not add entity types or typed graph relationships. Put references to
+other specification files in ordinary Markdown outside the fence. The CLI
+preserves diagram source but does not render it, check Mermaid syntax, or extract
+its participants and arrows into the specification graph.
 
 ## Writing rules
 
@@ -173,7 +205,7 @@ state and recovery guarantees when they matter, without prescribing storage.
 The following two capabilities have local meaning independent of their
 application-specific composition.
 
-`capabilities/invitations.md`:
+`specs/invitations.md`:
 
 ```markdown
 ---
@@ -200,7 +232,7 @@ accepted and returns the recipient and target. Other invitations are unchanged.
 A closed invitation cannot be newly accepted.
 ```
 
-`capabilities/membership.md`:
+`specs/membership.md`:
 
 ```markdown
 ---
@@ -225,7 +257,7 @@ Given a person and project identity, ensure their membership exists. Repeating
 the operation has no additional effect. Other memberships are unchanged.
 ```
 
-`requirements/admission.md`:
+`specs/admission.md`:
 
 ```markdown
 ---
@@ -239,7 +271,7 @@ specifies: [CAP-invitations, CAP-membership]
 
 For invitations whose targets are projects, a successful acceptance must grant
 the returned recipient membership in the target project through
-[Membership's Grant action](../capabilities/membership.md#grant).
+[Membership's Grant action](membership.md#grant).
 
 ## Open questions
 

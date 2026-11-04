@@ -1,6 +1,6 @@
 ---
 name: intent-specs
-description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as capabilities, requirements, and assumptions. Use when working with these .intent files or specifying software behavior in this format, including selective use of the read-only intent CLI.
+description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as capabilities, requirements, and assumptions. Use when working with these specification files, normally in specs/, or specifying software behavior in this format, including selective use of the read-only intent CLI.
 ---
 
 # Intent specifications
@@ -17,6 +17,8 @@ to match accidental behavior.
 - When graph navigation or checking would help, read
   [the CLI guide](references/cli.md). Direct file reading and editing remain the
   normal authoring tools; using the CLI is not a prerequisite for every edit.
+- When a diagram would clarify interactions, state, or decisions, use
+  [the Mermaid guide](references/diagrams.md), primarily for sequence diagrams.
 - For interactive reconstruction from an existing application, use the companion
   `intent-from-code` skill. This skill supplies its shared authoring contract.
 

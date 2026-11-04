@@ -22,6 +22,8 @@ the dependency is missing. Report a missing dependency before authoring.
 Read [discovery and interview guidance](references/discovery.md) for analysis and
 session management. Use [the coverage review](references/coverage.md) to check that
 the agreed application boundary is specified beyond its happy paths.
+Use the shared [Mermaid guide](../intent-specs/references/diagrams.md) when a
+sequence or other behavioral diagram would help the interview or specification.
 When identifying external interfaces, read
 [interface discovery and contracts](references/interfaces.md) for inferring
 missing definitions and producing OpenAPI, JSON Schema, or other suitable contracts.
@@ -71,7 +73,8 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 
 ## Deliverables
 
-- Capability, Requirement, and Assumption files in the agreed specification root.
+- Capability, Requirement, and Assumption files in the agreed specification root,
+  normally `specs/`, following the shared layout and filename guidance.
 - Native interface-contract files or small explicitly labelled schema blocks,
   referenced by their governing Requirements, where the interface warrants them.
 - A compact coverage and decision record outside that root when needed to support
