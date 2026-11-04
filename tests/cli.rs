@@ -525,3 +525,433 @@ fn long_hierarchies_and_reference_cycles_terminate() {
     assert_eq!(response["complete"], true);
     assert_eq!(response["data"]["entities"].as_array().unwrap().len(), 600);
 }
+
+#[test]
+fn repository_validation_checks_native_and_inline_contracts_without_mutating_them() {
+    let project = Project::sample();
+    project.file("contracts/request.schema.json", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"}},"required":["name"]}"#);
+    project.file(
+        "contracts/response.schema.yaml",
+        "type: object\nproperties:\n  count:\n    type: integer\n    minimum: 0\n",
+    );
+    project.entity("requirements/contracts.md", "REQ-contracts", "requirement", "specifies: [CAP-membership]\n", "## Contract\n```json-schema\n{\n    \"type\": \"string\",\n    \"description\": \"[not a graph reference](absent.md)\"\n}\n```\n~~~yaml-schema\nfalse\n~~~\n```json\nThis is ordinary example data, not a schema.\n```\n");
+    let before = tree(&project.root());
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+    assert_eq!(result["coverage"]["json_schemas_checked"], true);
+    assert_eq!(result["coverage"]["schema_sources_checked"], 4);
+    assert_eq!(result["data"]["schemas"].as_array().unwrap().len(), 4);
+    assert!(
+        result["data"]["schemas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|schema| schema["valid"] == true)
+    );
+    assert_eq!(before, tree(&project.root()));
+}
+
+#[test]
+fn schema_failures_include_document_identity_and_json_pointer_without_blocking_queries() {
+    let project = Project::sample();
+    project.entity(
+        "requirements/contract.md",
+        "REQ-contract",
+        "requirement",
+        "",
+        "## Input\n\n```json-schema\n{\n  \"type\": 17,\n  \"minimum\": \"zero\"\n}\n```\n",
+    );
+    let (_, query) = project.run(&["get", "REQ-contract"]);
+    assert_eq!(query["ok"], true);
+    assert_eq!(query["coverage"]["json_schemas_checked"], false);
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    let findings: Vec<_> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["code"] == "schema_meta")
+        .collect();
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["location"]["field"] == "/type"),
+        "{result}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding["location"]["field"] == "/minimum"),
+        "{result}"
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding["entity"] == "REQ-contract" && finding["location"]["line"] == 9)
+    );
+}
+
+#[test]
+fn contract_checks_report_parse_errors_and_unclosed_blocks_and_ignore_nested_examples() {
+    let project = Project::new();
+    project.entity(
+        "example.md",
+        "CAP-example",
+        "capability",
+        "",
+        "````markdown\n```json-schema\n{\"type\": 42}\n```\n````\n```json\n{\"type\": 42}\n```\n",
+    );
+    assert_eq!(project.run(&["validate"]).0, 0);
+    project.file("bad.schema.json", "{\n  \"type\":\n}");
+    project.entity(
+        "open.md",
+        "REQ-open",
+        "requirement",
+        "",
+        "```json-schema\n{\"type\": \"string\"}\n",
+    );
+    project.entity(
+        "yaml.md",
+        "REQ-yaml",
+        "requirement",
+        "",
+        "```yaml-schema\ntype: [\n```\n",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&result).contains(&"schema_parse"));
+    assert!(codes(&result).contains(&"schema_fence"));
+    assert_eq!(result["coverage"]["schema_sources"], 3);
+}
+
+#[test]
+fn linked_native_schemas_are_checked_once_including_files_outside_the_entity_root() {
+    let project = Project::sample();
+    fs::write(
+        project.directory.path().join("public.schema.json"),
+        "{\"type\": 42}",
+    )
+    .unwrap();
+    project.entity(
+        "linked.md",
+        "REQ-linked",
+        "requirement",
+        "",
+        "[input](../public.schema.json) and [same input](../public.schema.json).\n",
+    );
+    let (_, query) = project.run(&["query"]);
+    assert_eq!(query["coverage"]["json_schemas_checked"], false);
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(result["data"]["schemas"].as_array().unwrap().len(), 1);
+    assert!(codes(&result).contains(&"schema_meta"));
+}
+
+#[test]
+fn supported_dialects_are_explicit_and_unknown_meta_schemas_are_not_fetched_or_panicked_on() {
+    let project = Project::new();
+    for (index, dialect) in [
+        "http://json-schema.org/draft-04/schema#",
+        "http://json-schema.org/draft-06/schema#",
+        "http://json-schema.org/draft-07/schema#",
+        "https://json-schema.org/draft/2019-09/schema",
+        "https://json-schema.org/draft/2020-12/schema",
+    ]
+    .iter()
+    .enumerate()
+    {
+        project.file(
+            &format!("{index}.schema.json"),
+            &serde_json::json!({"$schema": dialect, "type": "string"}).to_string(),
+        );
+    }
+    project.file("default.schema.json", "false");
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+    assert_eq!(result["data"]["schemas"][5]["dialect_source"], "default");
+    project.file(
+        "unknown.schema.json",
+        r#"{"$schema":"https://example.invalid/custom-meta","type":"string"}"#,
+    );
+    project.file(
+        "malformed.schema.json",
+        r#"{"$schema":123,"type":"string"}"#,
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(
+        codes(&result)
+            .iter()
+            .filter(|&&code| code == "schema_dialect")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn meta_validation_does_not_resolve_payload_references_or_claim_to_validate_openapi() {
+    let project = Project::new();
+    project.file("reference.schema.json", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","$ref":"https://example.invalid/not-fetched.json"}"#);
+    project.file("ordinary.json", "not even JSON; not declared as a schema");
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+    assert_eq!(result["coverage"]["schema_references_checked"], false);
+    assert_eq!(result["coverage"]["payloads_checked"], false);
+    assert_eq!(result["coverage"]["openapi_checked"], false);
+    project.file(
+        "mislabelled.schema.yaml",
+        "openapi: 3.1.1\ninfo:\n  title: API\n  version: '1'\npaths: {}\n",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&result).contains(&"schema_kind"));
+}
+
+#[test]
+fn unreadable_bodies_preserve_metadata_ambiguity_and_report_unavailable_content() {
+    let project = Project::new();
+    project.entity("a.md", "CAP-duplicate", "capability", "", "Readable body");
+    project.entity("b.md", "CAP-duplicate", "capability", "", "");
+    let path = project.root().join("b.md");
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.push(0xff);
+    fs::write(path, bytes).unwrap();
+    for args in [
+        vec!["get", "CAP-duplicate"],
+        vec!["refs", "CAP-duplicate"],
+        vec!["traverse", "CAP-duplicate"],
+    ] {
+        let (status, result) = project.run(&args);
+        assert_eq!(status, 2, "{result}");
+        assert!(codes(&result).contains(&"duplicate_id"));
+    }
+    let (_, result) = project.run(&["query", "--body"]);
+    assert_eq!(result["data"]["entities"].as_array().unwrap().len(), 2);
+    assert_eq!(result["data"]["entities"][1]["body"], Value::Null);
+    assert_eq!(result["complete"], false);
+    assert!(codes(&result).contains(&"read_file"));
+
+    fs::remove_file(project.root().join("a.md")).unwrap();
+    let (status, result) = project.run(&["get", "CAP-duplicate"]);
+    assert_eq!(status, 2, "{result}");
+    assert!(codes(&result).contains(&"read_file"));
+    let (_, result) = project.run(&["traverse", "CAP-duplicate"]);
+    assert_eq!(result["data"]["entities"][0]["body"], Value::Null);
+}
+
+#[test]
+fn ambiguous_sources_do_not_suppress_physical_contract_validation() {
+    let project = Project::new();
+    fs::write(
+        project.directory.path().join("input.schema.json"),
+        r#"{"type":42}"#,
+    )
+    .unwrap();
+    project.entity(
+        "a.md",
+        "REQ-duplicate",
+        "requirement",
+        "",
+        "[input](../input.schema.json)",
+    );
+    project.entity(
+        "b.md",
+        "REQ-duplicate",
+        "requirement",
+        "",
+        "[same input](../input.schema.json)",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&result).contains(&"duplicate_id"));
+    assert!(codes(&result).contains(&"schema_meta"));
+    assert_eq!(result["data"]["schemas"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["edges"], 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn contract_io_uses_native_paths_instead_of_normalized_or_lossy_displays() {
+    use std::os::unix::ffi::OsStringExt;
+    let project = Project::new();
+    fs::write(
+        project.directory.path().join("input\\test.schema.json"),
+        r#"{"type":42}"#,
+    )
+    .unwrap();
+    fs::create_dir(project.directory.path().join("input")).unwrap();
+    fs::write(
+        project.directory.path().join("input/test.schema.json"),
+        r#"{"type":"string"}"#,
+    )
+    .unwrap();
+    project.entity(
+        "a.md",
+        "CAP-a",
+        "capability",
+        "",
+        "[input](../input%5Ctest.schema.json)",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1, "{result}");
+    assert_eq!(
+        result["data"]["schemas"][0]["source"]["path"],
+        project
+            .directory
+            .path()
+            .join("input\\test.schema.json")
+            .to_str()
+            .unwrap()
+    );
+    assert!(codes(&result).contains(&"schema_meta"));
+
+    let directory = project
+        .root()
+        .join(std::ffi::OsString::from_vec(b"invalid-\xff".to_vec()));
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("native.schema.json"), r#"{"type":42}"#).unwrap();
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(result["data"]["schemas"].as_array().unwrap().len(), 2);
+    assert!(!codes(&result).contains(&"schema_read"));
+
+    fs::write(
+        project.root().join(std::ffi::OsString::from_vec(
+            b"native-\xff.schema.json".to_vec(),
+        )),
+        r#"{"type":42}"#,
+    )
+    .unwrap();
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(result["data"]["schemas"].as_array().unwrap().len(), 3);
+    assert!(!codes(&result).contains(&"schema_read"));
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_roots_return_json_for_both_existing_and_missing_directories() {
+    use std::os::unix::ffi::OsStringExt;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory
+        .path()
+        .join(std::ffi::OsString::from_vec(b"root-\xff".to_vec()));
+    fs::create_dir(&root).unwrap();
+    for exists in [true, false] {
+        if !exists {
+            fs::remove_dir(&root).unwrap();
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+            .arg("--root")
+            .arg(&root)
+            .arg("query")
+            .output()
+            .unwrap();
+        assert!(output.stderr.is_empty(), "{:?}", output);
+        assert_eq!(output.status.code(), Some(if exists { 0 } else { 2 }));
+        let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(result["root"], root.to_string_lossy().as_ref());
+        assert_eq!(result["ok"], exists);
+    }
+}
+
+#[test]
+fn escaped_exclamation_marks_do_not_hide_links_but_images_remain_ignored() {
+    let project = Project::new();
+    project.entity("a.md", "CAP-a", "capability", "", r"![image](ignored.md) \\![image](also-ignored.md) \![link](missing.md) \\\![link](also-missing.md)");
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1, "{result}");
+    assert_eq!(result["data"]["edges"], 2);
+    assert_eq!(
+        codes(&result)
+            .iter()
+            .filter(|&&code| code == "broken_link")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn api_keyword_annotations_are_valid_json_schema() {
+    let project = Project::new();
+    project.file("annotation.schema.json", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"string","openapi":false,"swagger":{},"asyncapi":42}"#);
+    project.file(
+        "default.schema.json",
+        r#"{"type":"string","openapi":"annotation","info":{}}"#,
+    );
+    assert_eq!(project.run(&["validate"]).0, 0);
+}
+
+#[test]
+fn compound_schemas_use_resource_dialects_and_do_not_inspect_annotation_data() {
+    let project = Project::new();
+    let mut schema = serde_json::json!({
+        "$schema":"https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+            "legacy": {
+                "$id":"https://example.com/legacy",
+                "$schema":"http://json-schema.org/draft-07/schema#",
+                "items":[{"type":"string"}],
+                "definitions": {"inherited": {"$id":"inherited", "items":[{"type":"number"}]}},
+                "$defs": {"annotation": {"$schema":"https://example.invalid/annotation"}},
+                "prefixItems": [{"$schema":"https://example.invalid/annotation"}]
+            }
+        },
+        "default": {"$id":"data", "$schema":"https://example.invalid/default"},
+        "examples": [{"$schema":"https://example.invalid/example"}]
+    });
+    project.file("compound.schema.json", &schema.to_string());
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+    let resources = result["data"]["schemas"][0]["resources"]
+        .as_array()
+        .unwrap();
+    assert_eq!(resources.len(), 3);
+    assert_eq!(resources[2]["dialect_source"], "inherited");
+    assert_eq!(
+        resources[2]["dialect"],
+        "http://json-schema.org/draft-07/schema#"
+    );
+
+    schema["$defs"]["legacy"]["$schema"] = "https://example.invalid/custom".into();
+    project.file("compound.schema.json", &schema.to_string());
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(result["data"]["schemas"][0]["checked"], false);
+    assert!(
+        result["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|finding| finding["code"] == "schema_dialect"
+                && finding["location"]["field"] == "/$defs/legacy/$schema")
+    );
+}
+
+#[test]
+fn embedded_resource_errors_preserve_pointers_and_dialect_specific_keyword_shapes() {
+    let project = Project::new();
+    project.entity("a.md", "CAP-a", "capability", "", r#"```json-schema
+{"properties":{"a/b~c":{"$id":"https://example.com/child","$schema":"http://json-schema.org/draft-07/schema#","items":[{"type":42}]}}}
+```
+"#);
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1, "{result}");
+    assert!(
+        result["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|finding| finding["code"] == "schema_meta"
+                && finding["location"]["field"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("/properties/a~1b~0c/items"))
+    );
+    assert!(!result["data"]["schemas"][0]["valid"].as_bool().unwrap());
+    project.file("malformed.schema.json", r#"{"items":[],"properties":{"bad":42},"allOf":[],"$defs":{"unknown":{"$id":"x","$schema":42}}}"#);
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&result).contains(&"schema_dialect"));
+    assert!(codes(&result).contains(&"schema_meta"));
+}

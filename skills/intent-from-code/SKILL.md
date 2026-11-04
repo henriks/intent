@@ -22,6 +22,9 @@ the dependency is missing. Report a missing dependency before authoring.
 Read [discovery and interview guidance](references/discovery.md) for analysis and
 session management. Use [the coverage review](references/coverage.md) to check that
 the agreed application boundary is specified beyond its happy paths.
+When identifying external interfaces, read
+[interface discovery and contracts](references/interfaces.md) for inferring
+missing definitions and producing OpenAPI, JSON Schema, or other suitable contracts.
 
 ## Workflow
 
@@ -32,7 +35,8 @@ the agreed application boundary is specified beyond its happy paths.
 2. **Map the application from its boundaries inward.** Inventory commands, APIs,
    UI workflows, incoming and outgoing messages, durable formats, integrations,
    and relevant background activity. Trace representative paths through code and
-   tests. Keep observations separate from hypotheses and user decisions.
+   tests. Infer candidate contracts where definitions are missing; distinguish
+   observed fields and behavior from unconfirmed constraints and user decisions.
 3. **Propose a behavioral model.** Group coherent activities into candidate
    capabilities, with shared terminology, abstract state, and actions. Identify
    local rules, global invariants, compositions, and environmental assumptions.
@@ -40,7 +44,8 @@ the agreed application boundary is specified beyond its happy paths.
 4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
    at a time. Bring concrete findings and counterexamples, ask focused questions,
    incorporate actual answers, and write the corresponding files as understanding
-   develops. Material unknowns stay open; do not invent answers to finish the set.
+   develops, including machine-readable interface contracts where useful. Material
+   unknowns stay open; do not invent answers to finish the set.
 5. **Review complete flows and cross-cutting rules.** Cover failures, permissions,
    concurrency, recovery, and exact interfaces using the coverage reference. Follow
    inconsistencies back to their causes and resolve them with the user.
@@ -67,6 +72,8 @@ the agreed application boundary is specified beyond its happy paths.
 ## Deliverables
 
 - Capability, Requirement, and Assumption files in the agreed specification root.
+- Native interface-contract files or small explicitly labelled schema blocks,
+  referenced by their governing Requirements, where the interface warrants them.
 - A compact coverage and decision record outside that root when needed to support
   the investigation across turns. Keep implementation evidence there, rather than
   making source paths necessary to understand the normative specification.

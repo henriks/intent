@@ -1,3 +1,4 @@
+pub mod contracts;
 pub mod graph;
 pub mod markdown;
 pub mod model;

@@ -40,7 +40,7 @@ intent --root .intent backlinks CAP-invitations
 intent --root .intent traverse CAP-invitations --direction both --depth 2
 intent --root .intent traverse REQ-admission --direction in --relation refines --depth 1
 
-# Structural checks over the complete root after a coherent edit batch.
+# Graph and supported contract checks after a coherent edit batch.
 intent --root .intent validate
 ```
 
@@ -57,6 +57,19 @@ Metadata queries and typed-only edge queries avoid loading all bodies. Add
 `--body` to `query` when full text is needed in the result. `get` includes the
 original body. Traversal includes bodies for reached entities. The CLI does not
 render Markdown or edit any files.
+
+`validate` also checks recognized JSON Schema contracts: `*.schema.json`,
+`*.schema.yaml`, and `*.schema.yml` under the root or linked by entities, and closed
+`json-schema` or `yaml-schema` fences in entity bodies. Other commands do not run
+these checks. Prefer explicit `$schema` dialects; an omission defaults to Draft
+2020-12 and is reported. Inspect `data.schemas` for source and dialect information.
+There is no standalone JSON Schema validation command.
+
+Inspect `coverage.json_schemas_checked` before claiming contract validation. The
+bundled checks cover meta-schema validity, not payload examples, application
+reference resolution, or whole OpenAPI documents; coverage reports those limits.
+Ordinary JSON examples are not schemas. Use format-specific tooling for additional
+checks where it is available and relevant.
 
 ## Interpret the response
 

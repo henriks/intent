@@ -1,5 +1,6 @@
 use crate::{
-    markdown,
+    contracts::{self, SchemaCheck},
+    markdown::{self, SchemaFormat},
     model::{Direction, Edge, Finding, Relation, Resolution},
     store::{self, Document, LoadMode},
 };
@@ -24,6 +25,10 @@ pub struct Repository {
     pub findings: Vec<Finding>,
     pub files_discovered: usize,
     pub mode: LoadMode,
+    pub schema_checks: Vec<SchemaCheck>,
+    schema_files: Vec<PathBuf>,
+    linked_schema_files: BTreeSet<PathBuf>,
+    contracts_checked: bool,
     ids: HashMap<String, Vec<usize>>,
     paths: HashMap<PathBuf, usize>,
     outgoing: Vec<Vec<usize>>,
@@ -34,11 +39,14 @@ impl Repository {
     pub fn load(root: PathBuf, mode: LoadMode) -> Self {
         let mut findings = vec![];
         let paths = store::scan(&root, &mut findings);
-        let files_discovered = paths.len();
+        let files_discovered = paths.documents.len();
         let mut documents = vec![];
-        for path in paths {
+        for path in paths.documents {
             match store::read(&root, &path, mode) {
-                Ok(document) => documents.push(document),
+                Ok(document) => {
+                    findings.extend(document.body_finding.clone());
+                    documents.push(document);
+                }
                 Err(finding) => findings.push(*finding),
             }
         }
@@ -48,6 +56,10 @@ impl Repository {
             documents,
             findings,
             mode,
+            schema_checks: vec![],
+            schema_files: paths.schemas,
+            linked_schema_files: BTreeSet::new(),
+            contracts_checked: false,
             edges: vec![],
             ids: HashMap::new(),
             paths: HashMap::new(),
@@ -122,6 +134,10 @@ impl Repository {
         for relation in [Relation::PartOf, Relation::Refines] {
             self.validate_cycles(relation);
         }
+        self.sort_findings();
+    }
+
+    fn sort_findings(&mut self) {
         self.findings.sort_by(|a, b| {
             (
                 &a.location.path,
@@ -290,6 +306,11 @@ impl Repository {
                     format!("Cannot resolve {destination:?}: {e}"),
                 )
             })?;
+            // Physical contract discovery is independent of semantic ambiguity
+            // and display paths. Preserve the native path for subsequent IO.
+            if store::is_schema_file(&canonical) {
+                self.linked_schema_files.insert(canonical.clone());
+            }
             edge.target_path = Some(store::display_path(&self.root, &canonical));
             if let Some(&index) = self.paths.get(&canonical) {
                 let referenced = &self.documents[index];
@@ -305,13 +326,19 @@ impl Repository {
                     ));
                 }
                 target = Some(index);
-                if let Some(fragment) = &edge.fragment
-                    && !referenced.markdown.anchors.contains(fragment)
-                {
-                    return Err((
-                        "broken_fragment",
-                        format!("No heading {fragment:?} in {}", referenced.relative_path),
-                    ));
+                if let Some(fragment) = &edge.fragment {
+                    if referenced.body.is_none() {
+                        return Err((
+                            "read_reference",
+                            "Referenced entity body is unavailable".into(),
+                        ));
+                    }
+                    if !referenced.markdown.anchors.contains(fragment) {
+                        return Err((
+                            "broken_fragment",
+                            format!("No heading {fragment:?} in {}", referenced.relative_path),
+                        ));
+                    }
                 }
             } else {
                 if canonical.starts_with(&self.root)
@@ -449,10 +476,71 @@ impl Repository {
             .count()
     }
 
+    /// Contract checks belong to repository validation, not ordinary graph reads.
+    pub fn validate_contracts(&mut self) {
+        if self.contracts_checked || self.mode != LoadMode::Full {
+            return;
+        }
+        self.contracts_checked = true;
+        let mut files: BTreeSet<_> = self.schema_files.iter().cloned().collect();
+        files.extend(self.linked_schema_files.iter().cloned());
+        for path in files {
+            let source = crate::model::Location::new(&store::display_path(&self.root, &path), 1);
+            match fs::read_to_string(&path) {
+                Ok(text) => {
+                    let format = if path
+                        .extension()
+                        .is_some_and(|extension| extension == "json")
+                    {
+                        SchemaFormat::Json
+                    } else {
+                        SchemaFormat::Yaml
+                    };
+                    let (report, findings) = contracts::check(&text, format, source);
+                    self.schema_checks.push(report);
+                    self.findings.extend(findings);
+                }
+                Err(error) => {
+                    self.schema_checks.push(SchemaCheck::new(source.clone()));
+                    self.findings
+                        .push(Finding::error("schema_read", error.to_string(), source));
+                }
+            }
+        }
+        for document in &self.documents {
+            for block in &document.markdown.schemas {
+                let source = document.body_location(block.offset);
+                let (report, mut findings) = if block.closed {
+                    contracts::check(&block.content, block.format, source)
+                } else {
+                    (
+                        SchemaCheck::new(source.clone()),
+                        vec![Finding::error(
+                            "schema_fence",
+                            "Unclosed schema fence",
+                            source,
+                        )],
+                    )
+                };
+                for finding in &mut findings {
+                    finding.entity = Some(document.metadata.id.clone());
+                }
+                self.schema_checks.push(report);
+                self.findings.extend(findings);
+            }
+        }
+        self.sort_findings();
+    }
+
     pub fn coverage(&self) -> Value {
         json!({"files_discovered": self.files_discovered, "entities_loaded": self.documents.len(),
             "metadata_checked": true, "typed_relationships_checked": true,
-            "markdown_references_checked": self.mode == LoadMode::Full})
+            "markdown_references_checked": self.mode == LoadMode::Full,
+            "json_schemas_checked": self.contracts_checked,
+            "schema_files_discovered": self.schema_files.len(),
+            "schema_sources": self.schema_checks.len(),
+            "schema_sources_checked": self.schema_checks.iter().filter(|source| source.checked).count(),
+            "schema_references_checked": false, "payloads_checked": false, "openapi_checked": false})
     }
 
     fn indices(&self, node: usize, direction: Direction) -> Vec<usize> {

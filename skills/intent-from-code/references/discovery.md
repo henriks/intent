@@ -24,6 +24,12 @@ representative operations far enough to understand their state changes, outcomes
 and failure behavior. Read implementation detail to discover behavior, then
 translate it into the application's vocabulary.
 
+When an interface lacks a solid definition, follow the
+[interface discovery workflow](interfaces.md). Recover candidate contracts from
+entry points, callers, validation, serialization, tests, and controlled observations.
+Do not equate a generated schema or a few example payloads with an accepted,
+complete interface. Take consequential uncertainties into the interview.
+
 Look beyond exposed request handlers: background actions, scheduled work, imports,
 exports, callbacks, hooks, configuration, recovery, and interactions with external
 systems can change what users observe. Trace an action through its full lifecycle

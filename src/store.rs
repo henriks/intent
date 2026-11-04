@@ -21,6 +21,7 @@ pub struct Document {
     pub path: PathBuf,
     pub relative_path: String,
     pub body: Option<String>,
+    pub body_finding: Option<Finding>,
     pub markdown: Markdown,
     pub body_line: usize,
     fields: BTreeMap<String, usize>,
@@ -54,7 +55,7 @@ impl Document {
         let mut value = serde_json::to_value(&self.metadata).unwrap();
         value["path"] = self.relative_path.clone().into();
         if body {
-            value["body"] = self.body.as_deref().unwrap_or("").into();
+            value["body"] = self.body.as_deref().into();
         }
         value
     }
@@ -91,9 +92,23 @@ fn directory(path: &Path) -> io::Result<PathBuf> {
     Ok(root)
 }
 
-pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Vec<PathBuf> {
+#[derive(Default)]
+pub struct Files {
+    pub documents: Vec<PathBuf>,
+    pub schemas: Vec<PathBuf>,
+}
+
+pub fn is_schema_file(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        [b".schema.json".as_slice(), b".schema.yaml", b".schema.yml"]
+            .iter()
+            .any(|suffix| name.as_encoded_bytes().ends_with(suffix))
+    })
+}
+
+pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Files {
     let mut directories = vec![root.to_path_buf()];
-    let mut paths = Vec::new();
+    let mut paths = Files::default();
     while let Some(directory) = directories.pop() {
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
@@ -140,19 +155,28 @@ pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Vec<PathBuf> {
                 directories.push(path);
             } else if kind.is_file() && path.extension().is_some_and(|extension| extension == "md")
             {
-                paths.push(path);
+                paths.documents.push(path);
+            } else if kind.is_file() && is_schema_file(&path) {
+                paths.schemas.push(path);
             }
         }
     }
-    paths.sort();
+    paths.documents.sort();
+    paths.schemas.sort();
     paths
 }
 
 pub fn display_path(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
+    path_text(path.strip_prefix(root).unwrap_or(path))
+}
+
+pub fn path_text(path: &Path) -> String {
+    let display = path.to_string_lossy();
+    if std::path::MAIN_SEPARATOR == '\\' {
+        display.replace('\\', "/")
+    } else {
+        display.into_owned()
+    }
 }
 
 pub fn read(root: &Path, path: &Path, mode: LoadMode) -> Result<Document, Box<Finding>> {
@@ -238,16 +262,20 @@ pub fn read(root: &Path, path: &Path, mode: LoadMode) -> Result<Document, Box<Fi
             .into());
         }
     }
+    let mut body_finding = None;
     let body = if mode == LoadMode::Full {
         let mut body = String::new();
-        reader.read_to_string(&mut body).map_err(|e| {
-            Finding::error(
-                "read_file",
-                e.to_string(),
-                Location::new(&relative_path, line_number + 1),
-            )
-        })?;
-        Some(body)
+        match reader.read_to_string(&mut body) {
+            Ok(_) => Some(body),
+            Err(error) => {
+                body_finding = Some(Finding::error(
+                    "read_file",
+                    error.to_string(),
+                    Location::new(&relative_path, line_number + 1),
+                ));
+                None
+            }
+        }
     } else {
         None
     };
@@ -265,6 +293,7 @@ pub fn read(root: &Path, path: &Path, mode: LoadMode) -> Result<Document, Box<Fi
         path: path.into(),
         relative_path,
         body,
+        body_finding,
         markdown,
         body_line: line_number + 1,
         fields,

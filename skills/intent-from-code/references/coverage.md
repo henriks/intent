@@ -46,6 +46,9 @@ entity type or assume that typed links prove the property.
 
 ## External interfaces and compatibility
 
+Use [interface discovery and contracts](interfaces.md) to infer missing or partial
+definitions and choose a machine-readable representation where appropriate.
+
 For each relevant boundary, specify enough for an independent client or adapter:
 
 | Boundary | Contract details to investigate |
@@ -108,7 +111,9 @@ Review each inventory entry against the written files. For the agreed scope:
 2. Initial state, actions, invariants, compositions, and failure behavior are
    sufficiently specified to distinguish acceptable from unacceptable outcomes.
 3. Exact compatibility details are available without consulting original handlers,
-   database tables, or tests. Examples clarify rather than hide missing rules.
+   database tables, or tests. Contract documents cover the relevant operations,
+   payloads, success and failure responses, and references. Examples clarify rather
+   than hide missing rules; record which contract checks were actually performed.
 4. Observed behavior, intentional deviations, and deliberate implementation freedom
    have been resolved into a coherent target with actual user participation.
 5. Material conflicts and questions are resolved, delegated with constraints, or

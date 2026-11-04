@@ -11,32 +11,76 @@ pub struct Markdown {
     pub links: Vec<Link>,
     pub anchors: BTreeSet<String>,
     pub issues: Vec<(usize, &'static str)>,
+    pub schemas: Vec<SchemaBlock>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum SchemaFormat {
+    Json,
+    Yaml,
+}
+
+#[derive(Debug)]
+pub struct SchemaBlock {
+    pub format: SchemaFormat,
+    pub content: String,
+    pub offset: usize,
+    pub closed: bool,
+}
+
+struct Fence {
+    marker: u8,
+    count: usize,
+    schema: Option<SchemaBlock>,
 }
 
 /// Scan only our file-reference syntax, headings, and code delimiters.
 /// This deliberately does not parse or render general Markdown.
 pub fn inspect(body: &str) -> Markdown {
     let mut result = Markdown::default();
-    let mut fence: Option<(u8, usize)> = None;
+    let mut fence: Option<Fence> = None;
     let mut offset = 0;
     for line in body.split_inclusive('\n') {
         let trimmed = line.trim_start_matches(' ');
         let indent = line.len() - trimmed.len();
-        if indent >= 4 || trimmed.starts_with('\t') {
-            offset += line.len();
-            continue;
-        }
         let marker = trimmed.as_bytes().first().copied().unwrap_or_default();
         let marker_len = trimmed.bytes().take_while(|&byte| byte == marker).count();
-        if let Some((opening, count)) = fence {
-            if marker == opening && marker_len >= count && trimmed[marker_len..].trim().is_empty() {
-                fence = None;
+        if let Some(opening) = &mut fence {
+            if indent < 4
+                && marker == opening.marker
+                && marker_len >= opening.count
+                && trimmed[marker_len..].trim().is_empty()
+            {
+                if let Some(mut schema) = fence.take().unwrap().schema {
+                    schema.closed = true;
+                    result.schemas.push(schema);
+                }
+            } else if let Some(schema) = &mut opening.schema {
+                schema.content.push_str(line);
             }
             offset += line.len();
             continue;
         }
+        if indent >= 4 || trimmed.starts_with('\t') {
+            offset += line.len();
+            continue;
+        }
         if matches!(marker, b'`' | b'~') && marker_len >= 3 {
-            fence = Some((marker, marker_len));
+            let format = match trimmed[marker_len..].trim() {
+                "json-schema" => Some(SchemaFormat::Json),
+                "yaml-schema" => Some(SchemaFormat::Yaml),
+                _ => None,
+            };
+            fence = Some(Fence {
+                marker,
+                count: marker_len,
+                schema: format.map(|format| SchemaBlock {
+                    format,
+                    content: String::new(),
+                    offset: offset + line.len(),
+                    closed: false,
+                }),
+            });
             offset += line.len();
             continue;
         }
@@ -65,6 +109,13 @@ pub fn inspect(body: &str) -> Markdown {
         }
         scan_links(line, offset, &mut result);
         offset += line.len();
+    }
+    if let Some(Fence {
+        schema: Some(schema),
+        ..
+    }) = fence
+    {
+        result.schemas.push(schema);
     }
     result
 }
@@ -140,7 +191,15 @@ fn scan_links(line: &str, base: usize, result: &mut Markdown) {
                 .push((base + cursor, "Unterminated inline link"));
             break;
         };
-        let image = cursor > 0 && bytes[cursor - 1] == b'!';
+        let image = cursor > 0
+            && bytes[cursor - 1] == b'!'
+            && bytes[..cursor - 1]
+                .iter()
+                .rev()
+                .take_while(|&&byte| byte == b'\\')
+                .count()
+                % 2
+                == 0;
         if !image {
             let destination = &line[close + 2..end];
             if bytes[cursor + 1..close].contains(&b'[')

@@ -103,7 +103,7 @@ intent refs REQ-partial-results --relation refines,assumes
 intent traverse CAP-querying --direction in --relation specifies --depth 1
 intent traverse REQ-partial-results --direction both --depth 2
 
-# Check the complete specification directory.
+# Check graph invariants, references, and supported contracts.
 intent validate
 ```
 
@@ -128,6 +128,11 @@ Every `.md` file under the specification root is expected to be an entity; keep
 general documentation outside it. Discovery does not follow symbolic links and
 reports them as errors rather than silently omitting potential entities.
 
+Filesystem paths are retained in their native encoding for file access. JSON
+path strings are display values: invalid UTF-8 is replaced with `�`, and Windows
+path separators are shown as `/`. Literal Unix backslashes are preserved. Display
+strings may be lossy and should not be used as filesystem identities.
+
 ### Responses and incomplete results
 
 The response envelope includes:
@@ -148,6 +153,10 @@ data with findings and `complete: false`. A metadata query can be complete for
 that operation without checking body encoding or Markdown links. Always inspect
 `coverage`; `complete` is not a claim of semantic correctness or a consistent
 snapshot across concurrent file edits.
+
+When a body cannot be read, its valid metadata remains queryable and participates
+in duplicate-ID and relationship checks. Body projections use `null` for unavailable
+content and include a read finding; `get` fails if the selected body is unavailable.
 
 Traversals include bodies for reached entities, `frontier` IDs, and `boundary_edges`
 that would reach outside the requested depth. Missing, invalid, or ambiguous edges
@@ -207,10 +216,76 @@ existence and types, duplicate and self relationships, cycles in `part_of` and
 `refines`, and broken local file or heading links. Ordinary reference cycles are
 allowed. Failed file reads and ambiguous references remain visible.
 
+`intent validate` also checks explicitly authored JSON Schema contracts, as
+described below. Ordinary queries do not run contract validation.
+
 Structural validation does not establish that prose is consistent, refinements
 are sufficient, assumptions are true, or an implementation matches its intent.
 The agent and user still review those questions together. Open questions in prose
 are preserved; they are not automatically resolved or treated as accepted policy.
+
+### JSON Schema contracts
+
+Contracts can be native files or small schema blocks embedded in entity bodies.
+Native files named `*.schema.json`, `*.schema.yaml`, or `*.schema.yml` are checked
+when they are under the specification root or referenced by an entity. A file
+referred to more than once is checked once. Files may live in a directory such as
+`.intent/contracts/`; they do not have Intent front matter or become graph entities.
+Other JSON/YAML files are not automatically treated as schemas.
+
+Embedded schemas use closed fences explicitly labelled `json-schema` or
+`yaml-schema`. This is an example of an embedded contract:
+
+````markdown
+```json-schema
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {"name": {"type": "string"}},
+  "required": ["name"]
+}
+```
+````
+
+Ordinary `json` and `yaml` fences remain examples rather than schema declarations.
+Schema blocks within a longer enclosing example fence are ignored. Tagged schema
+blocks must have closing fences. No general Markdown parser or renderer is used.
+
+The bundled `jsonschema` library checks contract keyword shapes against embedded
+meta-schemas for Drafts 4, 6, 7, 2019-09, and 2020-12. Declare the dialect through
+`$schema`; if absent, Draft 2020-12 is used and reported as the default. Unknown
+or malformed dialect declarations produce findings. Boolean schemas are supported
+in dialects that allow them.
+
+Embedded resources are checked separately, using their declared dialect or
+inheriting the containing dialect. This supports compound schemas with mixed
+dialects. Resource discovery follows schema-valued keywords for the active draft;
+objects inside examples, defaults, and unknown annotations remain data. Unknown
+embedded dialects fail validation rather than falling back to the outer dialect.
+
+Validation's `data.schemas` contains each source location, effective dialect,
+whether it was declared or defaulted, and whether the check ran and passed. Schema
+checks also include `resources`, with each resource's JSON Pointer, dialect,
+declaration or inheritance source, and check outcome. A source is fully `checked`
+only if every discovered resource could be checked. Schema
+parse errors carry source locations; meta-schema findings include a JSON Pointer
+in `location.field`. Inline findings also identify the containing entity. Invalid
+contracts fail the existing repository validation command with exit code 1.
+
+Coverage reports `json_schemas_checked`, root `schema_files_discovered`, the number
+of schema sources and sources checked, and explicit false values for payload,
+application-reference, and OpenAPI checks. Meta-schema validation does not resolve
+application `$ref` targets or validate examples, nor does it establish that a
+schema describes the intended interface. No resources are fetched. Whole OpenAPI
+or AsyncAPI documents require their own format-specific validation; they must not
+be mislabelled as native JSON Schemas. There is no standalone schema command.
+An explicit `$schema` declaration takes precedence over API-like annotation names;
+otherwise API version, info, and interface sections together identify an API
+description. Merely using a keyword named `openapi`, `swagger`, or `asyncapi` does
+not disqualify a JSON Schema.
+
+Linked native contracts are checked from their resolved filesystem paths even
+when duplicate source IDs prevent semantic traversal of those reference edges.
 
 ## Reading strategy and implementation
 
@@ -221,7 +296,8 @@ metadata reads and selected-body loading:
   to resolve stable IDs and then loads only the selected body.
 - Edge queries restricted to typed relationships also read only front matter.
 - Search, full edge queries, traversal, and validation read each entity body once
-  and scan file references and plain section headings without rendering.
+  and scan file references, plain section headings, and labelled schema blocks
+  without rendering. Only `validate` checks the collected schema contracts.
 - IDs, paths, outgoing edges, and incoming edges are indexed in memory. Hierarchy
   checks use iterative DFS so deep chains do not depend on call-stack depth.
 - Each invocation rebuilds from files. There is no persistent cache, watcher,
@@ -249,6 +325,9 @@ Keep both directories together as siblings when distributing or installing them;
 the reconstruction skill explicitly loads the general skill. Its coverage review
 distinguishes accepted intent from source observations, open questions, and
 deliberately flexible implementation choices.
+Its interface guide explains how to infer missing contracts from the application
+and its callers, then express them as native contracts or small inline schemas
+without mistaking observed examples for complete interface definitions.
 
 Example requests:
 

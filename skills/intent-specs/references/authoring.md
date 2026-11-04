@@ -85,6 +85,26 @@ indented code, single-line backtick spans, and images do not create graph links.
 External citations are not traversed. Consult the actual CLI documentation if a
 different installed v2 version extends these conventions.
 
+## Structured interface contracts
+
+Use native contract files for substantial or shared interfaces, and a small
+inline schema when it belongs locally to one Requirement. Link the authoritative
+contract from the governing Requirement; do not maintain two copies of its shape.
+Keep behavioral obligations such as permissions, error selection, ordering, and
+state changes in prose where the contract format does not express them.
+
+Native JSON Schema files named `*.schema.json`, `*.schema.yaml`, or `*.schema.yml`
+can live under `.intent/contracts/` or in an established location linked by the
+entities. They have no Intent front matter. Closed `json-schema` and `yaml-schema`
+fences in entity bodies are another recognized schema source. Declare `$schema`
+when possible. Ordinary `json` examples remain data, not schema declarations.
+
+`intent validate` checks both forms against supported bundled meta-schemas. It
+does not validate payload examples or application `$ref` resolution. OpenAPI
+documents need OpenAPI-specific checks; use their native format rather than
+mislabeling them as JSON Schema. An inferred interface's constraints still need
+semantic review and resolution of material uncertainties with the user.
+
 ## Writing rules
 
 1. **Give capabilities a coherent purpose and local behavior.** Describe the

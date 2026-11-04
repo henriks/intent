@@ -59,7 +59,7 @@ enum Command {
         #[arg(long, default_value_t = 2)]
         depth: usize,
     },
-    /// Validate the whole repository, including local Markdown links and sections
+    /// Validate graph invariants, file references, and authored JSON Schema contracts
     Validate,
 }
 
@@ -118,7 +118,7 @@ fn run(cli: &Cli) -> (Value, u8) {
         Err(error) => {
             return (
                 json!({"version": 2, "command": command, "ok": false, "complete": false,
-            "root": cli.root, "scope": {"mode": "repository"}, "coverage": null, "data": null,
+            "root": cli.root.as_deref().map(store::path_text), "scope": {"mode": "repository"}, "coverage": null, "data": null,
             "findings": [Finding::error("root", error.to_string(), Location::new(".", 1))]}),
                 2,
             );
@@ -171,6 +171,10 @@ fn run(cli: &Cli) -> (Value, u8) {
                 &repository.documents[index].path,
                 LoadMode::Full,
             ) {
+                Ok(document) if document.body_finding.is_some() => {
+                    repository.findings.extend(document.body_finding);
+                    Err("Could not read the selected entity body".into())
+                }
                 Ok(document) if document.metadata == repository.documents[index].metadata => Ok((
                     json!({"entity": document.projection(true)}),
                     json!({"mode": "entity", "root_id": id}),
@@ -209,9 +213,11 @@ fn run(cli: &Cli) -> (Value, u8) {
             )
         }),
         Command::Validate => {
+            repository.validate_contracts();
             let errors = repository.errors();
             Ok((
-                json!({"valid": errors == 0, "errors": errors, "entities": repository.documents.len(), "edges": repository.edges.len()}),
+                json!({"valid": errors == 0, "errors": errors, "entities": repository.documents.len(), "edges": repository.edges.len(),
+                    "schemas": repository.schema_checks}),
                 json!({"mode": "repository", "semantic_review": false}),
                 false,
             ))
@@ -237,7 +243,7 @@ fn run(cli: &Cli) -> (Value, u8) {
     }
     (
         json!({"version": 2, "command": command, "ok": ok, "complete": ok && valid && !truncated,
-        "root": repository.root, "scope": scope, "coverage": repository.coverage(),
+        "root": store::path_text(&repository.root), "scope": scope, "coverage": repository.coverage(),
         "data": data, "findings": repository.findings}),
         exit,
     )
