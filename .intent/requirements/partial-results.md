@@ -14,8 +14,8 @@ Missing or duplicate entity IDs cannot be selected as query roots.
 
 An unreadable body does not erase valid front matter or resolve duplicate IDs.
 Return the metadata with a read finding and an unavailable body, rather than
-presenting the body as empty. Filesystem paths remain distinct from their JSON
-display strings; non-UTF-8 names must not prevent a JSON response.
+presenting the body as empty. Filesystem paths remain distinct from their display
+strings; non-UTF-8 names must not prevent a response in either output format.
 
 ## Rationale
 

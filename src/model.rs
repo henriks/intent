@@ -43,26 +43,6 @@ impl Relation {
             Self::Reference => None,
         }
     }
-
-    pub fn meaning(self) -> &'static str {
-        match self {
-            Self::PartOf => {
-                "The source is a constituent activity of the target; containment does not import state or obligations"
-            }
-            Self::Specifies => {
-                "The source states an obligation governing the target capability; the link does not prove satisfaction"
-            }
-            Self::Refines => {
-                "The source makes part or all of the target obligation more precise, without asserting grouped sufficiency"
-            }
-            Self::Assumes => {
-                "Fulfilling the source requirement relies on the target environmental condition being true"
-            }
-            Self::Reference => {
-                "The source text refers to a file or section, without asserting a typed semantic relationship"
-            }
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -170,26 +150,4 @@ pub enum Direction {
     Out,
     In,
     Both,
-}
-
-pub fn ontology() -> serde_json::Value {
-    use serde_json::json;
-    json!({
-        "entities": [
-            {"type": "capability", "meaning": "A coherent activity with purpose, abstract state, and actions"},
-            {"type": "requirement", "meaning": "An outcome, constraint, or policy the software must fulfill"},
-            {"type": "assumption", "meaning": "A condition relied upon about the environment"}
-        ],
-        "required_fields": ["id", "type", "title"],
-        "relationships": Relation::TYPED.iter().map(|relation| {
-            let (source, target) = relation.endpoint_types().unwrap();
-            json!({"name": relation, "meaning": relation.meaning(), "source_type": source, "target_type": target,
-                "cardinality": "many", "acyclic": matches!(relation, Relation::PartOf | Relation::Refines)})
-        }).collect::<Vec<_>>(),
-        "reference": {"name": "reference", "source": "Markdown links", "typed_claim": false},
-        "unknown_fields": "error",
-        "identity": "Front matter id; independent of file name and title",
-        "refinement": "Partial elaboration; does not assert grouped sufficiency or prove satisfaction",
-        "validation": "Structural checks only; does not establish semantic consistency or completeness"
-    })
 }

@@ -2,9 +2,9 @@
 
 ## Select a compatible executable
 
-Prefer an existing `intent` on PATH, or a known local v2 executable. Run
-`intent ontology` to verify the v2 JSON envelope and the capability, requirement,
-and assumption types. `intent --help` describes the installed command syntax.
+Prefer an existing `intent` on PATH, or a known local v2 executable. Check
+`intent --version` and `intent --help` against the documented v2 read-only query
+and validation commands. Help describes the installed command syntax.
 An old v1 executable may exist on PATH; do not use its mutation workflow.
 
 If no compatible executable is available, read and edit files directly using the
@@ -20,9 +20,6 @@ the correct `.intent` directory; an explicit root is useful in monorepos or when
 the working directory differs from the application being specified.
 
 ```sh
-# Discover the actual ontology. No specification directory is needed.
-intent ontology
-
 # Find relevant entities. Every text term must match ID, title, or body.
 intent --root .intent query --type capability
 intent --root .intent query --text "invitation recipient"
@@ -62,19 +59,36 @@ render Markdown or edit any files.
 `*.schema.yaml`, and `*.schema.yml` under the root or linked by entities, and closed
 `json-schema` or `yaml-schema` fences in entity bodies. Other commands do not run
 these checks. Prefer explicit `$schema` dialects; an omission defaults to Draft
-2020-12 and is reported. Inspect `data.schemas` for source and dialect information.
+2020-12 and is reported. Inspect the `Schema` and embedded `resource` lines for
+source and dialect information; `data.schemas` is available with `--json`.
 There is no standalone JSON Schema validation command.
 
-Inspect `coverage.json_schemas_checked` before claiming contract validation. The
-bundled checks cover meta-schema validity, not payload examples, application
-reference resolution, or whole OpenAPI documents; coverage reports those limits.
+Inspect the `Checked` line, or `coverage.json_schemas_checked` with `--json`, before
+claiming contract validation. The bundled checks cover meta-schema validity,
+not payload examples, application reference resolution, or whole OpenAPI documents;
+coverage reports those limits.
 Ordinary JSON examples are not schemas. Use format-specific tooling for additional
 checks where it is available and relevant.
 
 ## Interpret the response
 
-JSON is the default; there is no required `--json` flag. `--pretty` is available
-for human inspection.
+Concise text is the default. Each response identifies `Root`, `Scope`, its status,
+file load counts, and `Checked`/`Unchecked` coverage. Listings use rows; entity
+reads include metadata and original, unescaped Markdown bodies. Edge lines expose
+resolution and source locations. Validation adds located findings and schema
+outcomes. No Markdown rendering is performed.
+
+`Complete` applies to the reported operation and checks. `Partial` means the
+returned data has errors or omitted traversal reachability; inspect findings and
+depth-limit frontier and boundary-edge lines. `Valid`/`Invalid` describe structural
+validation, and `Failed` means the operation could not execute. An empty result is
+reported explicitly. `Body: unavailable` is a failed read, not an empty body.
+Metadata and diagnostics escape controls and backslashes; bodies are verbatim,
+following a byte-counted header, with a separator newline added when necessary.
+
+Use `--json` for exact structured fields, or `--json --pretty` for indented JSON.
+Both formats describe the same operation and preserve its exit status. The JSON
+envelope exposes:
 
 - `ok` reports whether the operation ran. A query can succeed over an invalid
   repository. For `validate`, `ok` means the structural checks passed.
@@ -91,7 +105,7 @@ for human inspection.
 
 Exit `0` can accompany incomplete query results. Exit `1` means validation found
 errors; exit `2` means the operation could not execute or its arguments were
-invalid. Usage errors are on stderr. Inspect the JSON, not just the exit code.
+invalid. Usage errors are on stderr. Inspect the response, not just the exit code.
 
 Resolve failures introduced by the current edit. Report unrelated existing
 failures without expanding the assignment. Never call a failed or unavailable

@@ -60,8 +60,8 @@ to match accidental behavior.
 
 ## Tool availability
 
-Use an available `intent` executable only after checking that `intent ontology`
-returns the v2 JSON schema with capability, requirement, and assumption types.
+Use `intent --version` and `intent --help` to check that an available executable
+matches the documented v2 CLI, with read-only query and validation commands.
 A v1 executable or skill is not a substitute. A known local v2 binary is also
 usable. If none is available, continue authoring from this skill, check references
 and metadata directly, and state that CLI validation was unavailable. Installing

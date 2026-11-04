@@ -1,15 +1,13 @@
 use clap::{Args, Parser, Subcommand};
 use intent::{
     graph::Repository,
-    model::{self, Direction, EntityType, Finding, Location, Relation},
+    model::{Direction, EntityType, Finding, Location, Relation},
     store::{self, LoadMode},
 };
 use serde_json::{Value, json};
-use std::{
-    io::{self, Write},
-    path::PathBuf,
-    process::ExitCode,
-};
+use std::{io, path::PathBuf, process::ExitCode};
+
+mod output;
 
 #[derive(Parser)]
 #[command(
@@ -20,8 +18,11 @@ struct Cli {
     /// Specification directory; otherwise discover .intent in this directory or an ancestor
     #[arg(long, global = true, value_name = "DIRECTORY")]
     root: Option<PathBuf>,
-    /// Indent the JSON response
+    /// Return the structured v2 JSON response instead of concise text
     #[arg(long, global = true)]
+    json: bool,
+    /// Indent JSON output (requires --json)
+    #[arg(long, global = true, requires = "json")]
     pretty: bool,
     #[command(subcommand)]
     command: Command,
@@ -29,8 +30,6 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Describe entity types, allowed relationships, and validation boundaries
-    Ontology,
     /// List or search entities; metadata-only unless --text or --body is used
     #[command(visible_alias = "list")]
     Query {
@@ -74,7 +73,6 @@ struct RelationArgs {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Ontology => "ontology",
             Self::Query { .. } => "query",
             Self::Get { .. } => "get",
             Self::Refs(_) => "refs",
@@ -86,7 +84,7 @@ impl Command {
 
     fn load_mode(&self) -> LoadMode {
         match self {
-            Self::Ontology | Self::Get { .. } => LoadMode::Metadata,
+            Self::Get { .. } => LoadMode::Metadata,
             Self::Query {
                 text: None,
                 body: false,
@@ -105,14 +103,6 @@ impl Command {
 
 fn run(cli: &Cli) -> (Value, u8) {
     let command = cli.command.name();
-    if matches!(cli.command, Command::Ontology) {
-        return (
-            json!({"version": 2, "command": command, "ok": true, "complete": true,
-            "root": null, "scope": {"mode": "ontology"}, "coverage": null,
-            "data": model::ontology(), "findings": []}),
-            0,
-        );
-    }
     let root = match store::discover(cli.root.as_deref()) {
         Ok(root) => root,
         Err(error) => {
@@ -126,7 +116,6 @@ fn run(cli: &Cli) -> (Value, u8) {
     };
     let mut repository = Repository::load(root, cli.command.load_mode());
     let result: Result<(Value, Value, bool), String> = match &cli.command {
-        Command::Ontology => unreachable!(),
         Command::Query { kind, text, body } => {
             let terms: Vec<String> = text
                 .as_deref()
@@ -254,21 +243,10 @@ fn main() -> ExitCode {
     let (response, exit) = run(&cli);
     let stdout = io::stdout();
     let mut output = stdout.lock();
-    let written = if cli.pretty {
-        serde_json::to_writer_pretty(&mut output, &response)
-    } else {
-        serde_json::to_writer(&mut output, &response)
-    };
-    if let Err(error) = written {
-        if error.io_error_kind() == Some(io::ErrorKind::BrokenPipe) {
+    if let Err(error) = output::write(&mut output, &response, cli.json, cli.pretty) {
+        if error.kind() == io::ErrorKind::BrokenPipe {
             return ExitCode::SUCCESS;
         }
-        eprintln!("Could not write response: {error}");
-        return ExitCode::from(2);
-    }
-    if let Err(error) = writeln!(output)
-        && error.kind() != io::ErrorKind::BrokenPipe
-    {
         eprintln!("Could not write response: {error}");
         return ExitCode::from(2);
     }

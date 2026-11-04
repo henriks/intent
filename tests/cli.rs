@@ -36,6 +36,7 @@ impl Project {
         let output = Command::new(env!("CARGO_BIN_EXE_intent"))
             .current_dir(self.directory.path())
             .env_remove("INTENT_ROOT")
+            .arg("--json")
             .args(arguments)
             .output()
             .unwrap();
@@ -51,6 +52,20 @@ impl Project {
             )
         });
         (output.status.code().unwrap(), data)
+    }
+
+    fn text(&self, arguments: &[&str]) -> (i32, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+            .current_dir(self.directory.path())
+            .env_remove("INTENT_ROOT")
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.stderr.is_empty(), "{:?}", output);
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
     }
 
     fn sample() -> Self {
@@ -136,11 +151,6 @@ fn agent_workflow_queries_filters_reads_and_validates_without_mutating_files() {
     assert_eq!(
         get["data"]["entity"]["body"],
         "## Grant\nGrant membership.\n"
-    );
-    let (_, ontology) = project.run(&["ontology"]);
-    assert_eq!(
-        ontology["data"]["relationships"].as_array().unwrap().len(),
-        4
     );
     assert_eq!(before, tree(&project.root()));
 }
@@ -409,10 +419,25 @@ fn rejects_malformed_metadata_and_supports_bom_crlf_and_identity_independent_of_
 }
 
 #[test]
-fn ontology_does_not_require_a_repository_and_missing_roots_return_json_errors() {
+fn help_and_version_work_without_a_repository_and_missing_roots_return_json_errors() {
     let project = Project::new();
     fs::remove_dir(project.root()).unwrap();
-    assert_eq!(project.run(&["ontology"]).0, 0);
+    for argument in ["--help", "--version"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+            .current_dir(project.directory.path())
+            .env_remove("INTENT_ROOT")
+            .arg(argument)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("ontology"));
+    }
+    let removed = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .arg("ontology")
+        .output()
+        .unwrap();
+    assert_eq!(removed.status.code(), Some(2));
     let (status, response) = project.run(&["query"]);
     assert_eq!(status, 2);
     assert!(codes(&response).contains(&"root"));
@@ -830,7 +855,7 @@ fn contract_io_uses_native_paths_instead_of_normalized_or_lossy_displays() {
 
 #[cfg(unix)]
 #[test]
-fn non_utf8_roots_return_json_for_both_existing_and_missing_directories() {
+fn non_utf8_roots_work_in_both_formats_for_existing_and_missing_directories() {
     use std::os::unix::ffi::OsStringExt;
     let directory = tempfile::tempdir().unwrap();
     let root = directory
@@ -841,17 +866,29 @@ fn non_utf8_roots_return_json_for_both_existing_and_missing_directories() {
         if !exists {
             fs::remove_dir(&root).unwrap();
         }
-        let output = Command::new(env!("CARGO_BIN_EXE_intent"))
-            .arg("--root")
-            .arg(&root)
-            .arg("query")
-            .output()
-            .unwrap();
-        assert!(output.stderr.is_empty(), "{:?}", output);
-        assert_eq!(output.status.code(), Some(if exists { 0 } else { 2 }));
-        let result: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(result["root"], root.to_string_lossy().as_ref());
-        assert_eq!(result["ok"], exists);
+        for json in [false, true] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_intent"));
+            command.arg("--root").arg(&root).arg("query");
+            if json {
+                command.arg("--json");
+            }
+            let output = command.output().unwrap();
+            assert!(output.stderr.is_empty(), "{:?}", output);
+            assert_eq!(output.status.code(), Some(if exists { 0 } else { 2 }));
+            if json {
+                let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+                assert_eq!(result["root"], root.to_string_lossy().as_ref());
+                assert_eq!(result["ok"], exists);
+            } else {
+                let text = String::from_utf8(output.stdout).unwrap();
+                assert!(text.contains(&format!("Root: {}\n", root.to_string_lossy())));
+                assert!(text.contains(if exists {
+                    "Complete: 0 entities"
+                } else {
+                    "Failed:"
+                }));
+            }
+        }
     }
 }
 
@@ -954,4 +991,241 @@ fn embedded_resource_errors_preserve_pointers_and_dialect_specific_keyword_shape
     assert_eq!(status, 1);
     assert!(codes(&result).contains(&"schema_dialect"));
     assert!(codes(&result).contains(&"schema_meta"));
+}
+
+#[test]
+fn default_text_queries_show_scoped_rows_and_original_bodies_without_mutating_files() {
+    let project = Project::sample();
+    let body = "## Grant\r\n\nGrant \"Zoë\" membership.\nLiteral \\n and\ta tab.\n";
+    project.entity(
+        "capabilities/membership.md",
+        "CAP-membership",
+        "capability",
+        "",
+        body,
+    );
+    let before = tree(&project.root());
+    let (status, text) = project.text(&["query", "--type", "requirement"]);
+    assert_eq!(status, 0);
+    assert!(text.contains("Scope: query type=requirement\n"));
+    assert!(text.contains("Complete: 2 entities (6/6 entity files loaded)"));
+    assert!(text.contains("Checked: metadata, typed relationships\n"));
+    assert!(text.contains("Unchecked: prose consistency, local links, JSON Schema declarations\n"));
+    assert!(text.contains("ID\tTYPE\tTITLE\tPATH\nREQ-admission\trequirement\tREQ-admission\trequirements/admission.md\n"));
+    assert!(!text.contains("Entity: CAP-membership"));
+
+    let (status, text) = project.text(&["get", "CAP-membership"]);
+    assert_eq!(status, 0);
+    assert!(text.contains(&format!("Body ({} bytes):\n{body}", body.len())));
+    assert!(text.ends_with(body));
+    let (_, text) = project.text(&["query", "--text", "Zoë", "--body"]);
+    assert!(text.contains("Complete: 1 entity"));
+    assert!(text.contains("Scope: query text=\"Zoë\""));
+    assert!(text.ends_with(body));
+    let (_, text) = project.text(&["list", "--text", "no-matching-term"]);
+    assert!(text.contains("Complete: 0 entities"));
+    assert!(text.contains("No matching entities."));
+    let (status, text) = project.text(&["validate"]);
+    assert_eq!(status, 0);
+    assert!(text.contains("Valid: 6 entities"));
+    assert!(!text.contains("error ["));
+    assert_eq!(before, tree(&project.root()));
+}
+
+#[test]
+fn text_edges_and_traversals_preserve_direction_resolution_fragments_and_boundaries() {
+    let project = Project::sample();
+    let before = tree(&project.root());
+    let (status, text) = project.text(&["refs", "REQ-admission"]);
+    assert_eq!(status, 0);
+    assert!(text.contains("REQ-admission specifies CAP-membership [resolved] @ requirements/admission.md:5:1 (specifies)"));
+    assert!(text.contains("REQ-admission reference CAP-membership#grant [resolved]"));
+    assert!(text.contains(
+        "destination=../capabilities/membership.md#grant path=capabilities/membership.md"
+    ));
+    let (_, text) = project.text(&["backlinks", "CAP-membership", "--relation", "specifies"]);
+    assert!(text.contains("direction=in relations=specifies"));
+    assert!(text.contains("REQ-consent specifies CAP-membership [resolved]"));
+    assert!(!text.contains(" reference "));
+    let (status, text) = project.text(&[
+        "traverse",
+        "CAP-membership",
+        "--direction",
+        "in",
+        "--relation",
+        "specifies",
+        "--depth",
+        "0",
+    ]);
+    assert_eq!(status, 0);
+    assert!(text.contains("Partial: 1 entity, 0 edges"));
+    assert!(text.contains("direction=in depth=0 relations=specifies"));
+    assert!(
+        text.contains("Depth limit reached; omitted reachability beyond frontier: CAP-membership")
+    );
+    assert!(text.contains("Boundary edges:\n"));
+    assert!(!text.contains("Entity: REQ-consent"));
+    let (_, text) = project.text(&[
+        "traverse",
+        "CAP-membership",
+        "--direction",
+        "in",
+        "--relation",
+        "specifies",
+        "--depth",
+        "1",
+    ]);
+    assert!(text.contains("Complete: 3 entities, 2 edges"));
+    assert!(text.contains("Entity: REQ-consent"));
+    assert!(!text.contains("Depth limit reached"));
+    assert_eq!(before, tree(&project.root()));
+}
+
+#[test]
+fn text_partial_results_and_lookup_failures_keep_diagnostics_and_ambiguity_visible() {
+    let project = Project::sample();
+    project.file("invalid.md", "Invalid front matter\n");
+    let (status, text) = project.text(&["query"]);
+    assert_eq!(status, 0);
+    assert!(text.contains("Partial: 6 entities (6/7 entity files loaded)"));
+    assert!(text.contains("error [front_matter] invalid.md:1:1"));
+    assert!(text.contains("CAP-membership\tcapability"));
+    project.entity("duplicate.md", "CAP-membership", "capability", "", "");
+    let (status, text) = project.text(&["get", "CAP-membership"]);
+    assert_eq!(status, 2);
+    assert!(text.contains("Failed: operation could not execute"));
+    assert!(text.contains("error [query]"));
+    assert!(text.contains("Ambiguous ID"));
+    assert!(text.contains("related: capabilities/membership.md, duplicate.md"));
+    let (status, text) = project.text(&["refs", "REQ-admission"]);
+    assert_eq!(status, 0);
+    assert!(text.contains("CAP-membership [ambiguous]"));
+    project.entity(
+        "broken.md",
+        "REQ-broken",
+        "requirement",
+        "",
+        "[missing](missing.md)",
+    );
+    let (_, text) = project.text(&["refs", "REQ-broken"]);
+    assert!(text.contains("REQ-broken reference file:"));
+    assert!(text.contains("[missing]"));
+    assert!(text.contains("destination=missing.md"));
+    let (_, text) = project.text(&["refs", "CAP-workflow", "--relation", "assumes"]);
+    assert!(text.contains("Edges: none"));
+}
+
+#[test]
+fn text_reports_unavailable_and_empty_bodies_distinctly_and_escapes_metadata_controls() {
+    let project = Project::new();
+    project.entity("empty.md", "CAP-empty", "capability", "", "");
+    let mut bytes =
+        b"---\nid: CAP-unavailable\ntype: capability\ntitle: 'Unreadable'\n---\n".to_vec();
+    bytes.push(0xff);
+    fs::write(project.root().join("bad.md"), bytes).unwrap();
+    project.file("controls.md", "---\nid: CAP-controls\ntype: capability\ntitle: \"Line\\nTab\\tEscape\\u001b\\\\Backslash\"\n---\n");
+    let (_, text) = project.text(&["query", "--body"]);
+    assert!(text.contains("Partial:"));
+    assert!(text.contains("error [read_file] bad.md:6:1"));
+    assert!(text.contains("Body: unavailable"));
+    assert_eq!(text.matches("Body (0 bytes):").count(), 2);
+    let (_, rows) = project.text(&["query"]);
+    let control_row = rows
+        .lines()
+        .find(|line| line.starts_with("CAP-controls\t"))
+        .unwrap();
+    assert_eq!(control_row.split('\t').count(), 4);
+    assert!(control_row.contains(r"Line\nTab\tEscape\u{1b}\\Backslash"));
+    assert!(!rows.contains('\u{1b}'));
+}
+
+#[test]
+fn text_validation_reports_schema_dialects_resources_locations_and_coverage() {
+    let project = Project::new();
+    project.file("valid.schema.json", r#"{"type":"string"}"#);
+    project.entity("contract.md", "REQ-contract", "requirement", "", r#"```json-schema
+{"properties":{"legacy":{"$id":"https://example.com/legacy","$schema":"http://json-schema.org/draft-07/schema#","items":[{"type":42}]}}}
+```
+"#);
+    let (status, text) = project.text(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(text.contains("Invalid: 1 entity, 0 edges, 2 schema sources"));
+    assert!(
+        text.contains(
+            "Checked: metadata, typed relationships, local links, JSON Schema declarations"
+        )
+    );
+    assert!(text.contains("Unchecked: prose consistency, application $ref, payloads, OpenAPI"));
+    assert!(text.contains("error [schema_meta] contract.md:7:1 (/properties/legacy/items"));
+    assert!(text.contains("(entity: REQ-contract)"));
+    assert!(text.contains("Schema: valid.schema.json:1:1 [valid] dialect=https://json-schema.org/draft/2020-12/schema (default)"));
+    assert!(text.contains("resource /properties/legacy [invalid] dialect=http://json-schema.org/draft-07/schema# (declared)"));
+    project.file(
+        "unknown.schema.json",
+        r#"{"$schema":"https://example.invalid/custom"}"#,
+    );
+    let (_, text) = project.text(&["validate"]);
+    assert!(text.contains("error [schema_dialect] unknown.schema.json:1:1 (/$schema)"));
+    assert!(text.contains("Schema: unknown.schema.json:1:1 [unchecked] dialect=? (declared)"));
+}
+
+#[test]
+fn json_output_is_explicit_pretty_printable_and_preserves_failure_exit_codes() {
+    let project = Project::sample();
+    let (_, compact) = project.run(&["query"]);
+    let (status, pretty) = project.text(&["query", "--json", "--pretty"]);
+    assert_eq!(status, 0);
+    assert!(pretty.contains("\n  \"command\": \"query\""));
+    assert_eq!(serde_json::from_str::<Value>(&pretty).unwrap(), compact);
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .args(["query", "--pretty"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--json"));
+    for args in [
+        vec!["get", "unknown"],
+        vec!["--root", "missing-root", "query"],
+    ] {
+        let (json_status, response) = project.run(&args);
+        let (text_status, text) = project.text(&args);
+        assert_eq!(json_status, 2);
+        assert_eq!(text_status, json_status);
+        assert_eq!(response["ok"], false);
+        assert!(text.contains("Failed: operation could not execute"));
+        assert!(text.contains("error ["));
+    }
+}
+
+#[test]
+fn closing_stdout_early_is_graceful_in_both_output_formats() {
+    use std::process::Stdio;
+    let project = Project::new();
+    project.entity(
+        "large.md",
+        "CAP-large",
+        "capability",
+        "",
+        &"Body\n".repeat(100_000),
+    );
+    for json in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_intent"));
+        command
+            .current_dir(project.directory.path())
+            .env_remove("INTENT_ROOT")
+            .args(["get", "CAP-large"]);
+        if json {
+            command.arg("--json");
+        }
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(child.stdout.take());
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stderr.is_empty());
+    }
 }

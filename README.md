@@ -17,7 +17,6 @@ Rust 1.89 or newer is required.
 ```sh
 cargo build --release --locked
 ./target/release/intent --help
-./target/release/intent ontology --pretty
 ./target/release/intent query
 ./target/release/intent validate
 ```
@@ -77,13 +76,11 @@ Markdown links to them are updated. Folders do not imply semantic relationships.
 
 ## Commands
 
-All successful command invocations return one JSON document. Use the global
-`--pretty` flag for indentation. Neither a Markdown renderer nor a TUI is included.
+Commands return concise plain text by default. Use the global `--json` flag for
+the structured v2 response, with `--pretty` for indentation. Neither a Markdown
+renderer nor a TUI is included.
 
 ```sh
-# Schema discovery works without a specification directory.
-intent ontology
-
 # List metadata, or search all terms across ID, title, and body.
 intent query
 intent query --type requirement
@@ -105,6 +102,10 @@ intent traverse REQ-partial-results --direction both --depth 2
 
 # Check graph invariants, references, and supported contracts.
 intent validate
+
+# Use structured responses for scripts, optionally indented for inspection.
+intent query --json
+intent validate --json --pretty
 ```
 
 Relations can be repeated or comma-separated. The available names are `part_of`,
@@ -128,14 +129,55 @@ Every `.md` file under the specification root is expected to be an entity; keep
 general documentation outside it. Discovery does not follow symbolic links and
 reports them as errors rather than silently omitting potential entities.
 
-Filesystem paths are retained in their native encoding for file access. JSON
+Filesystem paths are retained in their native encoding for file access. Output
 path strings are display values: invalid UTF-8 is replaced with `�`, and Windows
 path separators are shown as `/`. Literal Unix backslashes are preserved. Display
 strings may be lossy and should not be used as filesystem identities.
 
-### Responses and incomplete results
+### Text responses and incomplete results
 
-The response envelope includes:
+Every text response begins with its root, scope, completion state, entity file
+load counts, and lists of checks attempted and omitted. `Checked` means that a
+check ran; findings report any failures. `Complete` applies only to the reported
+operation and coverage. Validation uses `Valid` or `Invalid`; execution failures
+use `Failed`. Queries with errors or omitted traversal reachability use `Partial`
+and still return the usable data. Empty entity and edge results are explicit.
+
+The command-specific content is:
+
+| Command | Text content |
+| --- | --- |
+| `query`, `list` | Tab-separated ID, type, title, and path rows; `--body` returns entity blocks instead |
+| `get` | Metadata, path, typed relationships, and original Markdown body |
+| `refs`, `backlinks` | One edge per line, with resolution, source location, and reference destinations |
+| `traverse` | Reached entities and bodies, edges, and explicit frontier IDs and boundary edges at the depth limit |
+| `validate` | Entity, edge, and schema-source counts; located findings and each schema's dialect and outcome |
+
+For example, a successful validation response can be:
+
+```text
+Root: /project/.intent
+Scope: validate
+Valid: 12 entities, 24 edges, 0 schema sources (12/12 entity files loaded)
+Checked: metadata, typed relationships, local links, JSON Schema declarations
+Unchecked: prose consistency, application $ref, payloads, OpenAPI
+```
+
+Findings include severity, a stable code, location, message, entity ID where
+relevant, and related files or IDs. Schema findings retain their JSON Pointers.
+Metadata and diagnostics escape control characters and backslashes so values
+cannot introduce extra rows or terminal controls. Bodies follow a byte-counted
+`Body` header and are emitted without escaping or rendering. A missing final
+newline is added as an output separator. `Body: unavailable` distinguishes a read
+failure from an empty body.
+
+The text view is intended for agent reading; use JSON for exact structured fields
+and automated processing. Its envelope is described below.
+
+### JSON responses
+
+With `--json`, each command returns one JSON document. `--pretty` requires
+`--json`. The response envelope includes:
 
 - `version`: API version, currently `2`.
 - `command`, `root`, and `scope`: the operation, specification directory, and
@@ -155,8 +197,9 @@ that operation without checking body encoding or Markdown links. Always inspect
 snapshot across concurrent file edits.
 
 When a body cannot be read, its valid metadata remains queryable and participates
-in duplicate-ID and relationship checks. Body projections use `null` for unavailable
-content and include a read finding; `get` fails if the selected body is unavailable.
+in duplicate-ID and relationship checks. JSON body projections use `null` for
+unavailable content and include a read finding; `get` fails if the selected body
+is unavailable. Text reports the same condition explicitly.
 
 Traversals include bodies for reached entities, `frontier` IDs, and `boundary_edges`
 that would reach outside the requested depth. Missing, invalid, or ambiguous edges
@@ -173,8 +216,9 @@ Exit codes:
 | `1` | Repository validation found structural errors |
 | `2` | Query could not execute, such as a missing root or unknown/ambiguous ID; or CLI usage was invalid |
 
-Root and lookup failures use JSON findings. Argument syntax errors are reported by
-the command parser on stderr; use `--help` for command syntax.
+Root and lookup failures use the selected output format. Both formats preserve
+the same exit codes. Argument syntax errors are reported by the command parser
+on stderr; use `--help` for command syntax.
 
 ## Markdown references
 
@@ -263,7 +307,7 @@ dialects. Resource discovery follows schema-valued keywords for the active draft
 objects inside examples, defaults, and unknown annotations remain data. Unknown
 embedded dialects fail validation rather than falling back to the outer dialect.
 
-Validation's `data.schemas` contains each source location, effective dialect,
+JSON validation's `data.schemas` contains each source location, effective dialect,
 whether it was declared or defaulted, and whether the check ran and passed. Schema
 checks also include `resources`, with each resource's JSON Pointer, dialect,
 declaration or inheritance source, and check outcome. A source is fully `checked`
@@ -271,6 +315,8 @@ only if every discovered resource could be checked. Schema
 parse errors carry source locations; meta-schema findings include a JSON Pointer
 in `location.field`. Inline findings also identify the containing entity. Invalid
 contracts fail the existing repository validation command with exit code 1.
+Text validation reports the same source locations, dialects, and check outcomes,
+including embedded resources and declared, defaulted, or inherited dialects.
 
 Coverage reports `json_schemas_checked`, root `schema_files_discovered`, the number
 of schema sources and sources checked, and explicit false values for payload,
@@ -309,7 +355,7 @@ return original Markdown rather than a rendered representation.
 
 The implementation is split into front matter/file loading (`store`), Markdown
 inspection (`markdown`), graph indexes and checks (`graph`), shared types (`model`),
-and the CLI response contract (`main`).
+the CLI operations (`main`), and text/JSON output (`output`).
 
 ## Agent skills
 
