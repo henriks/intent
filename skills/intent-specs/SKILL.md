@@ -58,12 +58,12 @@ to match accidental behavior.
 - Keep unresolved product choices distinct from deliberately delegated
   implementation freedom. Do not infer permission from silence.
 - Structural success is not proof of semantic correctness or completeness.
-  Inspect findings and query coverage, even when the exit code is zero.
+  Inspect findings and reported coverage, even when the exit code is zero.
 
 ## Tool availability
 
 Use `intent --version` and `intent --help` to check that an available executable
-matches the documented v2 CLI, with read-only query and validation commands.
+matches the documented v2 CLI, with read-only inspection and validation commands.
 A v1 executable or skill is not a substitute. A known local v2 binary is also
 usable. If none is available, continue authoring from this skill, check references
 and metadata directly, and state that CLI validation was unavailable. Installing

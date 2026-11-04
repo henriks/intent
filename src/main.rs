@@ -12,7 +12,7 @@ mod output;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Read-only queries and validation for a Markdown specification graph"
+    about = "Read-only inspection and validation of a Markdown specification graph"
 )]
 struct Cli {
     /// Specification directory; otherwise discover specs in this directory or an ancestor
@@ -31,8 +31,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// List or search entities; metadata-only unless --text or --body is used
-    #[command(visible_alias = "list")]
-    Query {
+    List {
         #[arg(long = "type", value_enum)]
         kind: Option<EntityType>,
         /// Case-insensitive terms; every term must occur in ID, title, or body
@@ -47,7 +46,7 @@ enum Command {
     /// Outgoing typed relationships and local Markdown references
     Refs(RelationArgs),
     /// Incoming typed relationships and local Markdown references
-    Backlinks(RelationArgs),
+    Backlinks(BacklinkArgs),
     /// Gather a bounded neighborhood, reporting omitted frontier edges
     Traverse {
         id: String,
@@ -70,10 +69,23 @@ struct RelationArgs {
     relation: Vec<Relation>,
 }
 
+#[derive(Args)]
+struct BacklinkArgs {
+    /// Target entity ID; use --file to select a physical file instead
+    #[arg(required_unless_present = "file", conflicts_with = "file")]
+    id: Option<String>,
+    /// Target file path, relative to the working directory; Markdown references only
+    #[arg(long, value_name = "PATH")]
+    file: Option<PathBuf>,
+    /// Restrict edge kinds for an entity ID; repeat or use comma-separated values
+    #[arg(long, value_enum, value_delimiter = ',', conflicts_with = "file")]
+    relation: Vec<Relation>,
+}
+
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Query { .. } => "query",
+            Self::List { .. } => "list",
             Self::Get { .. } => "get",
             Self::Refs(_) => "refs",
             Self::Backlinks(_) => "backlinks",
@@ -85,12 +97,18 @@ impl Command {
     fn load_mode(&self) -> LoadMode {
         match self {
             Self::Get { .. } => LoadMode::Metadata,
-            Self::Query {
+            Self::List {
                 text: None,
                 body: false,
                 ..
             } => LoadMode::Metadata,
-            Self::Refs(arguments) | Self::Backlinks(arguments)
+            Self::Refs(arguments)
+                if !arguments.relation.is_empty()
+                    && !arguments.relation.contains(&Relation::Reference) =>
+            {
+                LoadMode::Metadata
+            }
+            Self::Backlinks(arguments)
                 if !arguments.relation.is_empty()
                     && !arguments.relation.contains(&Relation::Reference) =>
             {
@@ -116,7 +134,7 @@ fn run(cli: &Cli) -> (Value, u8) {
     };
     let mut repository = Repository::load(root, cli.command.load_mode());
     let result: Result<(Value, Value, bool), String> = match &cli.command {
-        Command::Query { kind, text, body } => {
+        Command::List { kind, text, body } => {
             let terms: Vec<String> = text
                 .as_deref()
                 .unwrap_or("")
@@ -169,22 +187,30 @@ fn run(cli: &Cli) -> (Value, u8) {
                     json!({"mode": "entity", "root_id": id}),
                     false,
                 )),
-                Ok(_) => Err("Entity metadata changed during the command; retry the query".into()),
+                Ok(_) => Err("Entity metadata changed during the command; retry the operation".into()),
                 Err(finding) => {
                     repository.findings.push(*finding);
                     Err("Could not read the selected entity body".into())
                 }
             }
         }),
-        Command::Refs(arguments) | Command::Backlinks(arguments) => {
-            let direction = if matches!(cli.command, Command::Refs(_)) {
-                Direction::Out
-            } else {
-                Direction::In
-            };
+        Command::Refs(arguments) => {
             repository.resolve(&arguments.id).map(|index| (
-                repository.references(index, direction, &arguments.relation),
-                json!({"mode": "edges", "root_id": arguments.id, "direction": direction, "relations": arguments.relation}), false))
+                repository.references(index, Direction::Out, &arguments.relation),
+                json!({"mode": "edges", "root_id": arguments.id, "direction": "out", "relations": arguments.relation}), false))
+        }
+        Command::Backlinks(arguments) => {
+            if let Some(file) = &arguments.file {
+                repository.file_backlinks(file).map(|data| {
+                    let scope = json!({"mode": "edges", "file": data["file"], "direction": "in", "relations": ["reference"]});
+                    (data, scope, false)
+                })
+            } else {
+                let id = arguments.id.as_deref().expect("clap requires an ID or --file");
+                repository.resolve(id).map(|index| (
+                    repository.references(index, Direction::In, &arguments.relation),
+                    json!({"mode": "edges", "root_id": id, "direction": "in", "relations": arguments.relation}), false))
+            }
         }
         Command::Traverse {
             id,
@@ -217,8 +243,8 @@ fn run(cli: &Cli) -> (Value, u8) {
         Err(message) => {
             repository
                 .findings
-                .push(Finding::error("query", message, Location::new(".", 1)));
-            (Value::Null, json!({"mode": "query"}), false, false, 2)
+                .push(Finding::error("lookup", message, Location::new(".", 1)));
+            (Value::Null, json!({"mode": "lookup"}), false, false, 2)
         }
     };
     let valid = repository.errors() == 0;

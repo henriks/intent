@@ -3,7 +3,7 @@
 ## Select a compatible executable
 
 Prefer an existing `intent` on PATH, or a known local v2 executable. Check
-`intent --version` and `intent --help` against the documented v2 read-only query
+`intent --version` and `intent --help` against the documented v2 read-only inspection
 and validation commands. Help describes the installed command syntax.
 An old v1 executable may exist on PATH; do not use its mutation workflow.
 
@@ -12,7 +12,7 @@ authoring guide. Report that CLI validation was not performed. Tool installation
 is not a prerequisite for a specification conversation, and is not implicitly
 required by this skill.
 
-## Choose a query for a question
+## Choose an operation for a question
 
 Examples below use `intent` to stand for the compatible executable. `--root`
 names the specification directory itself. Without `--root` or `INTENT_ROOT`, the
@@ -22,8 +22,8 @@ Use `--root specs` explicitly when useful, or select another directory with
 
 ```sh
 # Find relevant entities. Every text term must match ID, title, or body.
-intent --root specs query --type capability
-intent --root specs query --text "invitation recipient"
+intent --root specs list --type capability
+intent --root specs list --text "invitation recipient"
 intent --root specs get CAP-invitations
 
 # Which obligations govern a capability? Which assumptions does one rely on?
@@ -33,6 +33,9 @@ intent --root specs refs REQ-admission --relation assumes
 # Prose references and typed edges together, including incoming mentions.
 intent --root specs refs CAP-invitations
 intent --root specs backlinks CAP-invitations
+
+# Which specification files refer to a native contract?
+intent --root specs backlinks --file specs/contracts/invitation.schema.json
 
 # Context, with visible traversal boundaries. Expand only as needed.
 intent --root specs traverse CAP-invitations --direction both --depth 2
@@ -47,12 +50,22 @@ Relationship filters can be repeated or comma-separated. Names are `part_of`,
 include all kinds. IDs must match exactly. Do not resolve an ambiguous ID by
 guessing which file was intended.
 
+`list` handles entity listing/search; there is no `query` command or alias.
+`backlinks --file PATH` selects an existing file instead of an entity ID. The
+argument is a filesystem path relative to the working directory, independently
+of `--root`, or an absolute path. Equivalent links and symbolic aliases resolve to
+the same target. File mode returns Markdown references only and does not accept
+`--relation`. References originate only from the selected specification root.
+Ambiguous IDs or invalid heading fragments remain visible. An existing unreferenced
+file returns no edges; a missing file or directory fails lookup. This operation
+does not search inside schemas or Mermaid blocks.
+
 Use a direct read for a file already known to be relevant. Use the utility for
 discovering relevant entities, references, hierarchy context, and checking a batch
 of edits. There is no need to run every command for every edit.
 
 Metadata queries and typed-only edge queries avoid loading all bodies. Add
-`--body` to `query` when full text is needed in the result. `get` includes the
+`--body` to `list` when full text is needed in the result. `get` includes the
 original body. Traversal includes bodies for reached entities. The CLI does not
 render Markdown or edit any files.
 

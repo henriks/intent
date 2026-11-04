@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 pub struct GraphEdge {
@@ -33,6 +33,7 @@ pub struct Repository {
     paths: HashMap<PathBuf, usize>,
     outgoing: Vec<Vec<usize>>,
     incoming: Vec<Vec<usize>>,
+    file_incoming: HashMap<PathBuf, Vec<usize>>,
 }
 
 impl Repository {
@@ -65,6 +66,7 @@ impl Repository {
             paths: HashMap::new(),
             outgoing: vec![],
             incoming: vec![],
+            file_incoming: HashMap::new(),
         };
         repository.index();
         repository
@@ -156,11 +158,20 @@ impl Repository {
         });
     }
 
-    fn push_edge(&mut self, source: usize, target: Option<usize>, edge: Edge) {
+    fn push_edge(
+        &mut self,
+        source: usize,
+        target: Option<usize>,
+        edge: Edge,
+        file: Option<PathBuf>,
+    ) {
         let index = self.edges.len();
         self.outgoing[source].push(index);
         if let Some(target) = target {
             self.incoming[target].push(index);
+        }
+        if let Some(file) = file {
+            self.file_incoming.entry(file).or_default().push(index);
         }
         self.edges.push(GraphEdge {
             edge,
@@ -254,7 +265,7 @@ impl Repository {
             finding.related.push(target_id.clone());
             self.findings.push(finding);
         }
-        self.push_edge(source, target, edge);
+        self.push_edge(source, target, edge, None);
     }
 
     fn reference_edge(
@@ -282,18 +293,11 @@ impl Repository {
             destination: Some(destination.clone()),
         };
         let mut target = None;
+        let mut file = None;
         let resolved = (|| -> Result<(), (&'static str, String)> {
             let decoded = percent_decode_str(path_text)
                 .decode_utf8()
                 .map_err(|e| ("link_encoding", e.to_string()))?;
-            if let Some(fragment) = fragment {
-                edge.fragment = Some(
-                    percent_decode_str(fragment)
-                        .decode_utf8()
-                        .map_err(|e| ("link_encoding", e.to_string()))?
-                        .into_owned(),
-                );
-            }
             let path = if decoded.is_empty() {
                 document.path.clone()
             } else {
@@ -306,12 +310,21 @@ impl Repository {
                     format!("Cannot resolve {destination:?}: {e}"),
                 )
             })?;
+            file = Some(canonical.clone());
+            edge.target_path = Some(store::display_path(&self.root, &canonical));
             // Physical contract discovery is independent of semantic ambiguity
             // and display paths. Preserve the native path for subsequent IO.
             if store::is_schema_file(&canonical) {
                 self.linked_schema_files.insert(canonical.clone());
             }
-            edge.target_path = Some(store::display_path(&self.root, &canonical));
+            if let Some(fragment) = fragment {
+                edge.fragment = Some(
+                    percent_decode_str(fragment)
+                        .decode_utf8()
+                        .map_err(|e| ("link_encoding", e.to_string()))?
+                        .into_owned(),
+                );
+            }
             if let Some(&index) = self.paths.get(&canonical) {
                 let referenced = &self.documents[index];
                 edge.target = Some(referenced.metadata.id.clone());
@@ -396,7 +409,7 @@ impl Repository {
             finding.entity = Some(edge.source.clone());
             self.findings.push(finding);
         }
-        self.push_edge(source, target, edge);
+        self.push_edge(source, target, edge, file);
     }
 
     fn validate_cycles(&mut self, relation: Relation) {
@@ -572,6 +585,26 @@ impl Repository {
                 let edge = &self.edges[index].edge;
                 (relations.is_empty() || relations.contains(&edge.relation)).then_some(edge)
             }).collect::<Vec<_>>()})
+    }
+
+    pub fn file_backlinks(&self, path: &Path) -> Result<Value, String> {
+        let canonical = path
+            .canonicalize()
+            .map_err(|error| format!("Cannot resolve file {}: {error}", path.display()))?;
+        if !canonical.is_file() {
+            return Err(format!(
+                "Reference target must be a file: {}",
+                path.display()
+            ));
+        }
+        let edges: Vec<_> = self
+            .file_incoming
+            .get(&canonical)
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.edges[index].edge)
+            .collect();
+        Ok(json!({"file": store::display_path(&self.root, &canonical), "edges": edges}))
     }
 
     pub fn traverse(

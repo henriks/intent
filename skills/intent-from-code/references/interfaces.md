@@ -95,6 +95,10 @@ fragments as Markdown section references. Native schema `$ref` pointers still us
 their format's normal syntax.
 
 Native contracts have no Intent front matter and are not extra entity types.
+Before revising a shared contract, use `intent backlinks --file PATH` when useful
+to find specification references to that file. Pass its filesystem path relative
+to the working directory or an absolute path. This does not find application
+`$ref` dependencies inside other contracts.
 Avoid putting ordinary non-entity Markdown documentation inside the entity root.
 Keep implementation evidence and unresolved interpretations in the discovery
 record; ensure the accepted contract stands on its own.

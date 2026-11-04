@@ -3,7 +3,7 @@ name = "intent"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Read-only queries and validation for a Markdown specification graph"
+description = "Read-only inspection and validation of a Markdown specification graph"
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }

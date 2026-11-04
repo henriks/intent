@@ -140,11 +140,11 @@ fn agent_workflow_queries_filters_reads_and_validates_without_mutating_files() {
     let (status, validation) = project.run(&["validate"]);
     assert_eq!(status, 0, "{validation}");
     assert_eq!(validation["data"]["valid"], true);
-    let (_, query) = project.run(&["query", "--type", "requirement"]);
+    let (_, query) = project.run(&["list", "--type", "requirement"]);
     assert_eq!(query["data"]["entities"].as_array().unwrap().len(), 2);
     assert!(query["data"]["entities"][0].get("body").is_none());
     assert_eq!(query["coverage"]["markdown_references_checked"], false);
-    let (_, search) = project.run(&["query", "--text", "ACCEPTANCE membership", "--body"]);
+    let (_, search) = project.run(&["list", "--text", "ACCEPTANCE membership", "--body"]);
     assert_eq!(search["data"]["entities"].as_array().unwrap().len(), 1);
     assert_eq!(search["data"]["entities"][0]["id"], "REQ-admission");
     let (_, get) = project.run(&["get", "CAP-membership"]);
@@ -378,7 +378,7 @@ fn metadata_and_selected_reads_do_not_decode_unrelated_bodies() {
     let mut invalid = b"---\nid: CAP-binary\ntype: capability\ntitle: Binary\n---\n".to_vec();
     invalid.extend([0xff, 0xfe]);
     fs::write(project.root().join("binary.md"), invalid).unwrap();
-    assert_eq!(project.run(&["query"]).0, 0);
+    assert_eq!(project.run(&["list"]).0, 0);
     assert_eq!(project.run(&["get", "CAP-good"]).0, 0);
     let (status, response) = project.run(&["get", "CAP-binary"]);
     assert_eq!(status, 2);
@@ -438,7 +438,7 @@ fn help_and_version_work_without_a_repository_and_missing_roots_return_json_erro
         .output()
         .unwrap();
     assert_eq!(removed.status.code(), Some(2));
-    let (status, response) = project.run(&["query"]);
+    let (status, response) = project.run(&["list"]);
     assert_eq!(status, 2);
     assert!(codes(&response).contains(&"root"));
 }
@@ -514,7 +514,7 @@ fn discovery_works_from_nested_directories_and_explicit_roots_override_the_envir
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
         .current_dir(&nested)
         .env_remove("INTENT_ROOT")
-        .args(["query", "--json"])
+        .args(["list", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -535,7 +535,7 @@ fn discovery_works_from_nested_directories_and_explicit_roots_override_the_envir
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
         .current_dir(&nested)
         .env_remove("INTENT_ROOT")
-        .args(["query", "--json"])
+        .args(["list", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -556,7 +556,7 @@ fn discovery_works_from_nested_directories_and_explicit_roots_override_the_envir
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
         .current_dir(&nested)
         .env("INTENT_ROOT", &configured)
-        .args(["query", "--json"])
+        .args(["list", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -726,7 +726,7 @@ fn linked_native_schemas_are_checked_once_including_files_outside_the_entity_roo
         "",
         "[input](../public.schema.json) and [same input](../public.schema.json).\n",
     );
-    let (_, query) = project.run(&["query"]);
+    let (_, query) = project.run(&["list"]);
     assert_eq!(query["coverage"]["json_schemas_checked"], false);
     let (status, result) = project.run(&["validate"]);
     assert_eq!(status, 1);
@@ -812,7 +812,7 @@ fn unreadable_bodies_preserve_metadata_ambiguity_and_report_unavailable_content(
         assert_eq!(status, 2, "{result}");
         assert!(codes(&result).contains(&"duplicate_id"));
     }
-    let (_, result) = project.run(&["query", "--body"]);
+    let (_, result) = project.run(&["list", "--body"]);
     assert_eq!(result["data"]["entities"].as_array().unwrap().len(), 2);
     assert_eq!(result["data"]["entities"][1]["body"], Value::Null);
     assert_eq!(result["complete"], false);
@@ -930,7 +930,7 @@ fn non_utf8_roots_work_in_both_formats_for_existing_and_missing_directories() {
         }
         for json in [false, true] {
             let mut command = Command::new(env!("CARGO_BIN_EXE_intent"));
-            command.arg("--root").arg(&root).arg("query");
+            command.arg("--root").arg(&root).arg("list");
             if json {
                 command.arg("--json");
             }
@@ -1067,9 +1067,9 @@ fn default_text_queries_show_scoped_rows_and_original_bodies_without_mutating_fi
         body,
     );
     let before = tree(&project.root());
-    let (status, text) = project.text(&["query", "--type", "requirement"]);
+    let (status, text) = project.text(&["list", "--type", "requirement"]);
     assert_eq!(status, 0);
-    assert!(text.contains("Scope: query type=requirement\n"));
+    assert!(text.contains("Scope: list type=requirement\n"));
     assert!(text.contains("Complete: 2 entities (6/6 entity files loaded)"));
     assert!(text.contains("Checked: metadata, typed relationships\n"));
     assert!(text.contains("Unchecked: prose consistency, local links, JSON Schema declarations\n"));
@@ -1080,9 +1080,9 @@ fn default_text_queries_show_scoped_rows_and_original_bodies_without_mutating_fi
     assert_eq!(status, 0);
     assert!(text.contains(&format!("Body ({} bytes):\n{body}", body.len())));
     assert!(text.ends_with(body));
-    let (_, text) = project.text(&["query", "--text", "Zoë", "--body"]);
+    let (_, text) = project.text(&["list", "--text", "Zoë", "--body"]);
     assert!(text.contains("Complete: 1 entity"));
-    assert!(text.contains("Scope: query text=\"Zoë\""));
+    assert!(text.contains("Scope: list text=\"Zoë\""));
     assert!(text.ends_with(body));
     let (_, text) = project.text(&["list", "--text", "no-matching-term"]);
     assert!(text.contains("Complete: 0 entities"));
@@ -1147,7 +1147,7 @@ fn text_edges_and_traversals_preserve_direction_resolution_fragments_and_boundar
 fn text_partial_results_and_lookup_failures_keep_diagnostics_and_ambiguity_visible() {
     let project = Project::sample();
     project.file("invalid.md", "Invalid front matter\n");
-    let (status, text) = project.text(&["query"]);
+    let (status, text) = project.text(&["list"]);
     assert_eq!(status, 0);
     assert!(text.contains("Partial: 6 entities (6/7 entity files loaded)"));
     assert!(text.contains("error [front_matter] invalid.md:1:1"));
@@ -1156,7 +1156,7 @@ fn text_partial_results_and_lookup_failures_keep_diagnostics_and_ambiguity_visib
     let (status, text) = project.text(&["get", "CAP-membership"]);
     assert_eq!(status, 2);
     assert!(text.contains("Failed: operation could not execute"));
-    assert!(text.contains("error [query]"));
+    assert!(text.contains("error [lookup]"));
     assert!(text.contains("Ambiguous ID"));
     assert!(text.contains("related: capabilities/membership.md, duplicate.md"));
     let (status, text) = project.text(&["refs", "REQ-admission"]);
@@ -1186,12 +1186,12 @@ fn text_reports_unavailable_and_empty_bodies_distinctly_and_escapes_metadata_con
     bytes.push(0xff);
     fs::write(project.root().join("bad.md"), bytes).unwrap();
     project.file("controls.md", "---\nid: CAP-controls\ntype: capability\ntitle: \"Line\\nTab\\tEscape\\u001b\\\\Backslash\"\n---\n");
-    let (_, text) = project.text(&["query", "--body"]);
+    let (_, text) = project.text(&["list", "--body"]);
     assert!(text.contains("Partial:"));
     assert!(text.contains("error [read_file] bad.md:6:1"));
     assert!(text.contains("Body: unavailable"));
     assert_eq!(text.matches("Body (0 bytes):").count(), 2);
-    let (_, rows) = project.text(&["query"]);
+    let (_, rows) = project.text(&["list"]);
     let control_row = rows
         .lines()
         .find(|line| line.starts_with("CAP-controls\t"))
@@ -1234,13 +1234,13 @@ fn text_validation_reports_schema_dialects_resources_locations_and_coverage() {
 #[test]
 fn json_output_is_explicit_pretty_printable_and_preserves_failure_exit_codes() {
     let project = Project::sample();
-    let (_, compact) = project.run(&["query"]);
-    let (status, pretty) = project.text(&["query", "--json", "--pretty"]);
+    let (_, compact) = project.run(&["list"]);
+    let (status, pretty) = project.text(&["list", "--json", "--pretty"]);
     assert_eq!(status, 0);
-    assert!(pretty.contains("\n  \"command\": \"query\""));
+    assert!(pretty.contains("\n  \"command\": \"list\""));
     assert_eq!(serde_json::from_str::<Value>(&pretty).unwrap(), compact);
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
-        .args(["query", "--pretty"])
+        .args(["list", "--pretty"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
@@ -1248,7 +1248,7 @@ fn json_output_is_explicit_pretty_printable_and_preserves_failure_exit_codes() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("--json"));
     for args in [
         vec!["get", "unknown"],
-        vec!["--root", "missing-root", "query"],
+        vec!["--root", "missing-root", "list"],
     ] {
         let (json_status, response) = project.run(&args);
         let (text_status, text) = project.text(&args);
@@ -1290,4 +1290,270 @@ fn closing_stdout_early_is_graceful_in_both_output_formats() {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty());
     }
+}
+
+#[test]
+fn list_is_the_only_listing_command_and_keeps_filtering_and_body_selection() {
+    let project = Project::sample();
+    let (_, result) = project.run(&[
+        "list",
+        "--type",
+        "requirement",
+        "--text",
+        "acceptance",
+        "--body",
+    ]);
+    assert_eq!(result["command"], "list");
+    assert_eq!(result["data"]["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["entities"][0]["id"], "REQ-admission");
+    assert!(
+        result["data"]["entities"][0]["body"]
+            .as_str()
+            .unwrap()
+            .contains("Acceptance")
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .arg("query")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand"));
+}
+
+#[test]
+fn file_backlinks_match_resolved_paths_not_link_spellings_or_basenames() {
+    let project = Project::sample();
+    project.file("contracts/invitation.schema.json", r#"{"type":42}"#);
+    project.file("other/invitation.schema.json", "true");
+    project.entity(
+        "public.md",
+        "REQ-public",
+        "requirement",
+        "",
+        "[request](contracts/invitation.schema.json) [other](other/invitation.schema.json)",
+    );
+    project.entity("requirements/shared.md", "REQ-shared", "requirement", "", "[request](../contracts/invit%61tion.schema.json?download=1) [again](../contracts/../contracts/invitation.schema.json)");
+    fs::write(
+        project.directory.path().join("outside.md"),
+        "[request](specs/contracts/invitation.schema.json)",
+    )
+    .unwrap();
+    let before = tree(project.directory.path());
+    let path = "specs/contracts/invitation.schema.json";
+    let (status, result) = project.run(&["backlinks", "--file", path]);
+    assert_eq!(status, 0, "{result}");
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["data"]["file"], "contracts/invitation.schema.json");
+    assert_eq!(result["scope"]["file"], result["data"]["file"]);
+    assert_eq!(
+        result["scope"]["relations"],
+        serde_json::json!(["reference"])
+    );
+    assert_eq!(result["coverage"]["json_schemas_checked"], false);
+    let edges = result["data"]["edges"].as_array().unwrap();
+    assert_eq!(edges.len(), 3);
+    assert!(edges.iter().all(|edge| edge["relation"] == "reference"
+        && edge["target_path"] == "contracts/invitation.schema.json"));
+    let absolute = project.root().join("contracts/invitation.schema.json");
+    let (_, same) = project.run(&["backlinks", "--file", absolute.to_str().unwrap()]);
+    assert_eq!(result["data"], same["data"]);
+    let (status, text) = project.text(&["backlinks", "--file", path]);
+    assert_eq!(status, 0);
+    assert!(text.contains(
+        "Scope: backlinks file=contracts/invitation.schema.json direction=in relations=reference"
+    ));
+    assert!(text.contains("REQ-public reference file:contracts/invitation.schema.json [file]"));
+    assert!(text.contains("@ public.md:6:1 destination=contracts/invitation.schema.json"));
+    project.file("contracts/unused.schema.json", "false");
+    let (_, empty) = project.run(&["backlinks", "--file", "specs/contracts/unused.schema.json"]);
+    assert_eq!(empty["data"]["edges"], serde_json::json!([]));
+    fs::remove_file(project.root().join("contracts/unused.schema.json")).unwrap();
+    assert_eq!(before, tree(project.directory.path()));
+}
+
+#[test]
+fn file_backlinks_keep_physical_matches_when_ids_or_fragments_are_invalid() {
+    let project = Project::new();
+    fs::write(project.directory.path().join("public.schema.json"), "true").unwrap();
+    project.entity(
+        "one.md",
+        "REQ-duplicate",
+        "requirement",
+        "",
+        "[public](../public.schema.json)",
+    );
+    project.entity(
+        "two.md",
+        "REQ-duplicate",
+        "requirement",
+        "",
+        "[same](../public.schema.json)",
+    );
+    project.entity("target.md", "CAP-target", "capability", "", "# Known\n");
+    project.entity("other.md", "CAP-target", "capability", "", "");
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "specifies: [CAP-target]\n",
+        "[target](target.md)",
+    );
+    let (status, result) = project.run(&["backlinks", "--file", "public.schema.json"]);
+    assert_eq!(status, 0);
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["complete"], false);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 2);
+    assert!(
+        result["data"]["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|edge| edge["resolution"] == "ambiguous")
+    );
+    let (_, result) = project.run(&["backlinks", "--file", "specs/target.md"]);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["edges"][0]["resolution"], "ambiguous");
+    fs::remove_file(project.root().join("other.md")).unwrap();
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "specifies: [CAP-target]\n",
+        "[target](target.md#missing)",
+    );
+    let (_, result) = project.run(&["backlinks", "--file", "specs/target.md"]);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["edges"][0]["resolution"], "invalid");
+    assert!(codes(&result).contains(&"broken_fragment"));
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "specifies: [CAP-target]\n",
+        "[target](target.md#%FF)",
+    );
+    let (_, result) = project.run(&["backlinks", "--file", "specs/target.md"]);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["edges"][0]["target_path"], "target.md");
+    assert!(codes(&result).contains(&"link_encoding"));
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "specifies: [CAP-target]\n",
+        "[target](target.md)",
+    );
+    project.file("target.md", "Invalid metadata\n");
+    let (_, result) = project.run(&["backlinks", "--file", "specs/target.md"]);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert!(codes(&result).contains(&"invalid_reference_target"));
+}
+
+#[test]
+fn file_backlinks_require_one_existing_file_and_use_full_body_loading() {
+    let project = Project::new();
+    fs::write(project.directory.path().join("public.schema.json"), "true").unwrap();
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "",
+        "[public](../public.schema.json)",
+    );
+    let mut body = b"---\nid: CAP-unreadable\ntype: capability\ntitle: Unreadable\n---\n".to_vec();
+    body.push(0xff);
+    fs::write(project.root().join("unreadable.md"), body).unwrap();
+    let (status, result) = project.run(&["backlinks", "--file", "public.schema.json"]);
+    assert_eq!(status, 0);
+    assert_eq!(result["complete"], false);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert!(codes(&result).contains(&"read_file"));
+    for path in ["missing.schema.json", "specs"] {
+        let (status, result) = project.run(&["backlinks", "--file", path]);
+        assert_eq!(status, 2);
+        assert_eq!(result["ok"], false);
+        let (status, text) = project.text(&["backlinks", "--file", path]);
+        assert_eq!(status, 2);
+        assert!(text.contains("Failed:"));
+    }
+    for args in [
+        vec!["backlinks"],
+        vec!["backlinks", "REQ-source", "--file", "public.schema.json"],
+        vec![
+            "backlinks",
+            "--file",
+            "public.schema.json",
+            "--relation",
+            "reference",
+        ],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn file_backlinks_use_native_paths_and_resolve_symbolic_aliases() {
+    use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::fs::symlink;
+    let project = Project::new();
+    fs::create_dir(project.directory.path().join("input")).unwrap();
+    fs::write(
+        project.directory.path().join("input/data.schema.json"),
+        "true",
+    )
+    .unwrap();
+    fs::write(
+        project.directory.path().join("input\\data.schema.json"),
+        "true",
+    )
+    .unwrap();
+    symlink(
+        project.directory.path().join("input\\data.schema.json"),
+        project.directory.path().join("alias.schema.json"),
+    )
+    .unwrap();
+    project.entity("source.md", "REQ-source", "requirement", "", "[native](../input%5Cdata.schema.json) [alias](../alias.schema.json) [different](../input/data.schema.json)");
+    let (status, result) = project.run(&["backlinks", "--file", "input\\data.schema.json"]);
+    assert_eq!(status, 0);
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 2);
+    let (_, alias) = project.run(&["backlinks", "--file", "alias.schema.json"]);
+    assert_eq!(result["data"], alias["data"]);
+    let (_, other) = project.run(&["backlinks", "--file", "input/data.schema.json"]);
+    assert_eq!(other["data"]["edges"].as_array().unwrap().len(), 1);
+
+    let opaque = project.directory.path().join(std::ffi::OsString::from_vec(
+        b"opaque-\xff.schema.json".to_vec(),
+    ));
+    fs::write(&opaque, "true").unwrap();
+    symlink(
+        &opaque,
+        project.directory.path().join("opaque-alias.schema.json"),
+    )
+    .unwrap();
+    project.entity(
+        "opaque.md",
+        "REQ-opaque",
+        "requirement",
+        "",
+        "[input](../opaque-alias.schema.json)",
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .current_dir(project.directory.path())
+        .env_remove("INTENT_ROOT")
+        .args(["backlinks", "--json", "--file"])
+        .arg(&opaque)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty());
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["data"]["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(result["data"]["edges"][0]["source"], "REQ-opaque");
 }

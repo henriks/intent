@@ -29,7 +29,7 @@ fn write_text(out: &mut impl Write, response: &Value) -> io::Result<()> {
     if scope["root_id"].is_string() {
         write!(out, " {}", cell(&scope["root_id"]))?;
     }
-    for key in ["type", "text", "direction", "depth"] {
+    for key in ["file", "type", "text", "direction", "depth"] {
         if !scope[key].is_null() {
             let value = if key == "text" {
                 scope[key].to_string()

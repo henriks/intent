@@ -17,7 +17,7 @@ Rust 1.89 or newer is required.
 ```sh
 cargo build --release --locked
 ./target/release/intent --help
-./target/release/intent query
+./target/release/intent list
 ./target/release/intent validate
 ```
 
@@ -101,10 +101,9 @@ renderer nor a TUI is included.
 
 ```sh
 # List metadata, or search all terms across ID, title, and body.
-intent query
-intent query --type requirement
-intent query --text "partial results" --body
-intent list                         # alias for query
+intent list
+intent list --type requirement
+intent list --text "partial results" --body
 
 # Read the full Markdown body using an exact, stable ID.
 intent get CAP-querying
@@ -115,6 +114,9 @@ intent backlinks CAP-querying
 intent backlinks CAP-querying --relation specifies
 intent refs REQ-partial-results --relation refines,assumes
 
+# Find spec references to a native contract file (path relative to the working directory).
+intent backlinks --file specs/contracts/invitation.schema.json
+
 # Traverse selected edge kinds in either direction.
 intent traverse CAP-querying --direction in --relation specifies --depth 1
 intent traverse REQ-partial-results --direction both --depth 2
@@ -123,7 +125,7 @@ intent traverse REQ-partial-results --direction both --depth 2
 intent validate
 
 # Use structured responses for scripts, optionally indented for inspection.
-intent query --json
+intent list --json
 intent validate --json --pretty
 ```
 
@@ -133,6 +135,24 @@ traversals include every kind. Traversal defaults to both directions and depth 2
 depth 0 returns the root and its boundary edges. `get` and entity-rooted queries
 require an exact ID; duplicate IDs are ambiguous, including when a Markdown link
 names one of the duplicate files directly.
+
+`list` is the entity listing/search command; `query` is not a command or alias.
+It accepts type and text filters, rather than a graph query language. Use `refs`,
+`backlinks`, and `traverse` for relationships and neighborhoods.
+
+`backlinks` accepts either an exact entity ID or `--file PATH`. File paths are
+ordinary filesystem paths relative to the current working directory, independent
+of `--root`, or absolute paths. The file must exist and must not be a directory.
+Resolved paths match equivalent relative links, percent-encoded destinations, and
+symbolic aliases. Two files with the same basename remain distinct. File mode
+returns only Markdown reference edges, so it does not accept `--relation`.
+
+File references are collected only from entities in the selected specification
+root. The result retains ambiguous IDs and invalid fragments when the physical
+target is known. It does not traverse the selected file or find `$ref` usages
+inside native schemas. Existing files without references return an empty result;
+missing files fail lookup rather than silently reporting no references. Use
+`validate` to inspect broken links.
 
 ### Root discovery
 
@@ -169,7 +189,7 @@ The command-specific content is:
 
 | Command | Text content |
 | --- | --- |
-| `query`, `list` | Tab-separated ID, type, title, and path rows; `--body` returns entity blocks instead |
+| `list` | Tab-separated ID, type, title, and path rows; `--body` returns entity blocks instead |
 | `get` | Metadata, path, typed relationships, and original Markdown body |
 | `refs`, `backlinks` | One edge per line, with resolution, source location, and reference destinations |
 | `traverse` | Reached entities and bodies, edges, and explicit frontier IDs and boundary edges at the depth limit |
@@ -211,6 +231,10 @@ With `--json`, each command returns one JSON document. `--pretty` requires
 - `coverage`: file and entity counts, and which kinds of data were checked.
 - `data`: entities, edges, traversal results, or validation counts.
 - `findings`: errors with stable codes, file locations, and relevant entity IDs.
+
+File backlinks use `data.file` and `scope.file` to identify the resolved path,
+relative to the specification root when inside it and absolute when outside it.
+Their `data.edges` uses the same edge representation as entity backlinks.
 
 Queries remain usable when unrelated files are invalid: they return the usable
 data with findings and `complete: false`. A metadata query can be complete for
@@ -381,7 +405,7 @@ when duplicate source IDs prevent semantic traversal of those reference edges.
 The loading strategy is inspired by the sibling `../ticket` repository's buffered
 metadata reads and selected-body loading:
 
-- `query` without `--text` or `--body` stops after front matter. `get` reads headers
+- `list` without `--text` or `--body` stops after front matter. `get` reads headers
   to resolve stable IDs and then loads only the selected body.
 - Edge queries restricted to typed relationships also read only front matter.
 - Search, full edge queries, traversal, and validation read each entity body once
