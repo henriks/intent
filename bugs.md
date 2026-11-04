@@ -1,6 +1,0 @@
-- if a feature is open and 'new artifact' is invoked, it should default to creating artifacts with the selected feature as parent
-- selecting something in the tree shouldn't require pressing enter to load it, it should load upon selection
-- there should be some short explanations about the different 'artifact types'
-- the ID field should automatically prefix the artifact field with the prefix of the selected artifact type
-- title should come before id, default id should be derived from title in some sensible way
-- I tried creating a feature, it just disappeared. It should automatically create an .intent directory in the selected dir if missing, and place the feature in the correct location in that dir (features/<feature-id>/)

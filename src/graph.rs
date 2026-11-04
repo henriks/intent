@@ -1,0 +1,545 @@
+use crate::{
+    markdown,
+    model::{Direction, Edge, Finding, Relation, Resolution},
+    store::{self, Document, LoadMode},
+};
+use percent_encoding::percent_decode_str;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    fs,
+    path::PathBuf,
+};
+
+pub struct GraphEdge {
+    pub edge: Edge,
+    source: usize,
+    target: Option<usize>,
+}
+
+pub struct Repository {
+    pub root: PathBuf,
+    pub documents: Vec<Document>,
+    pub edges: Vec<GraphEdge>,
+    pub findings: Vec<Finding>,
+    pub files_discovered: usize,
+    pub mode: LoadMode,
+    ids: HashMap<String, Vec<usize>>,
+    paths: HashMap<PathBuf, usize>,
+    outgoing: Vec<Vec<usize>>,
+    incoming: Vec<Vec<usize>>,
+}
+
+impl Repository {
+    pub fn load(root: PathBuf, mode: LoadMode) -> Self {
+        let mut findings = vec![];
+        let paths = store::scan(&root, &mut findings);
+        let files_discovered = paths.len();
+        let mut documents = vec![];
+        for path in paths {
+            match store::read(&root, &path, mode) {
+                Ok(document) => documents.push(document),
+                Err(finding) => findings.push(*finding),
+            }
+        }
+        let mut repository = Self {
+            root,
+            files_discovered,
+            documents,
+            findings,
+            mode,
+            edges: vec![],
+            ids: HashMap::new(),
+            paths: HashMap::new(),
+            outgoing: vec![],
+            incoming: vec![],
+        };
+        repository.index();
+        repository
+    }
+
+    fn index(&mut self) {
+        for (index, document) in self.documents.iter().enumerate() {
+            self.ids
+                .entry(document.metadata.id.clone())
+                .or_default()
+                .push(index);
+            self.paths.insert(document.path.clone(), index);
+        }
+        self.outgoing = vec![vec![]; self.documents.len()];
+        self.incoming = vec![vec![]; self.documents.len()];
+        for indices in self.ids.values().filter(|indices| indices.len() > 1) {
+            for &index in indices {
+                let document = &self.documents[index];
+                let mut finding = Finding::error(
+                    "duplicate_id",
+                    format!("ID {} is defined in multiple files", document.metadata.id),
+                    document.location("id"),
+                );
+                finding.entity = Some(document.metadata.id.clone());
+                finding.related = indices
+                    .iter()
+                    .map(|&index| self.documents[index].relative_path.clone())
+                    .collect();
+                self.findings.push(finding);
+            }
+        }
+        for index in 0..self.documents.len() {
+            for relation in Relation::TYPED {
+                let targets = self.documents[index].metadata.targets(relation).to_vec();
+                let mut seen = BTreeSet::new();
+                for target in targets {
+                    let duplicate = !seen.insert(target.clone());
+                    self.typed_edge(index, relation, target, duplicate);
+                }
+            }
+        }
+        if self.mode == LoadMode::Full {
+            let mut external_anchors = BTreeMap::new();
+            for source in 0..self.documents.len() {
+                for &(offset, message) in &self.documents[source].markdown.issues {
+                    let mut finding = Finding::error(
+                        "link_syntax",
+                        message,
+                        self.documents[source].body_location(offset),
+                    );
+                    finding.entity = Some(self.documents[source].metadata.id.clone());
+                    self.findings.push(finding);
+                }
+                let links: Vec<_> = self.documents[source]
+                    .markdown
+                    .links
+                    .iter()
+                    .map(|link| (link.destination.clone(), link.offset))
+                    .collect();
+                for (destination, offset) in links {
+                    if !markdown::is_external(&destination) {
+                        self.reference_edge(source, destination, offset, &mut external_anchors);
+                    }
+                }
+            }
+        }
+        for relation in [Relation::PartOf, Relation::Refines] {
+            self.validate_cycles(relation);
+        }
+        self.findings.sort_by(|a, b| {
+            (
+                &a.location.path,
+                a.location.line,
+                a.location.column,
+                a.code,
+                &a.message,
+            )
+                .cmp(&(
+                    &b.location.path,
+                    b.location.line,
+                    b.location.column,
+                    b.code,
+                    &b.message,
+                ))
+        });
+    }
+
+    fn push_edge(&mut self, source: usize, target: Option<usize>, edge: Edge) {
+        let index = self.edges.len();
+        self.outgoing[source].push(index);
+        if let Some(target) = target {
+            self.incoming[target].push(index);
+        }
+        self.edges.push(GraphEdge {
+            edge,
+            source,
+            target,
+        });
+    }
+
+    fn typed_edge(
+        &mut self,
+        source: usize,
+        relation: Relation,
+        target_id: String,
+        duplicate: bool,
+    ) {
+        let document = &self.documents[source];
+        let source_id = document.metadata.id.clone();
+        let location = document.location(relation.field());
+        let mut edge = Edge {
+            source: source_id.clone(),
+            target: Some(target_id.clone()),
+            relation,
+            resolution: Resolution::Resolved,
+            location: location.clone(),
+            target_path: None,
+            fragment: None,
+            destination: None,
+        };
+        let target = match self.ids.get(&target_id).map(Vec::as_slice) {
+            Some([index]) => Some(*index),
+            Some(_) => {
+                edge.resolution = Resolution::Ambiguous;
+                None
+            }
+            None => {
+                edge.resolution = Resolution::Missing;
+                None
+            }
+        };
+        if let Some(target) = target {
+            edge.target_path = Some(self.documents[target].relative_path.clone());
+        }
+        let mut issues = vec![];
+        match edge.resolution {
+            Resolution::Missing => {
+                issues.push(("unknown_target", format!("No entity has ID {target_id:?}")))
+            }
+            Resolution::Ambiguous => issues.push((
+                "ambiguous_target",
+                format!("Target ID {target_id:?} has multiple definitions"),
+            )),
+            _ => {}
+        }
+        if self.ids[&source_id].len() > 1 {
+            edge.resolution = Resolution::Ambiguous;
+        }
+        if duplicate {
+            issues.push((
+                "duplicate_edge",
+                format!("Duplicate {} target {target_id}", relation.field()),
+            ));
+            edge.resolution = Resolution::Invalid;
+        }
+        if source_id == target_id {
+            issues.push((
+                "self_relationship",
+                format!("{} cannot refer to its own source", relation.field()),
+            ));
+            edge.resolution = Resolution::Invalid;
+        }
+        let (source_kind, target_kind) = relation.endpoint_types().unwrap();
+        if document.metadata.kind != source_kind {
+            issues.push((
+                "source_type",
+                format!("{} requires source type {source_kind:?}", relation.field()),
+            ));
+            edge.resolution = Resolution::Invalid;
+        }
+        if let Some(target) = target
+            && self.documents[target].metadata.kind != target_kind
+        {
+            issues.push((
+                "target_type",
+                format!("{} requires target type {target_kind:?}", relation.field()),
+            ));
+            edge.resolution = Resolution::Invalid;
+        }
+        for (code, message) in issues {
+            let mut finding = Finding::error(code, message, location.clone());
+            finding.entity = Some(source_id.clone());
+            finding.related.push(target_id.clone());
+            self.findings.push(finding);
+        }
+        self.push_edge(source, target, edge);
+    }
+
+    fn reference_edge(
+        &mut self,
+        source: usize,
+        destination: String,
+        offset: usize,
+        external_anchors: &mut BTreeMap<PathBuf, Result<BTreeSet<String>, String>>,
+    ) {
+        let document = &self.documents[source];
+        let (path_text, fragment) = destination
+            .split_once('#')
+            .map_or((destination.as_str(), None), |(path, fragment)| {
+                (path, (!fragment.is_empty()).then_some(fragment))
+            });
+        let path_text = path_text.split('?').next().unwrap_or("");
+        let mut edge = Edge {
+            source: document.metadata.id.clone(),
+            target: None,
+            relation: Relation::Reference,
+            resolution: Resolution::Resolved,
+            location: document.body_location(offset),
+            target_path: None,
+            fragment: None,
+            destination: Some(destination.clone()),
+        };
+        let mut target = None;
+        let resolved = (|| -> Result<(), (&'static str, String)> {
+            let decoded = percent_decode_str(path_text)
+                .decode_utf8()
+                .map_err(|e| ("link_encoding", e.to_string()))?;
+            if let Some(fragment) = fragment {
+                edge.fragment = Some(
+                    percent_decode_str(fragment)
+                        .decode_utf8()
+                        .map_err(|e| ("link_encoding", e.to_string()))?
+                        .into_owned(),
+                );
+            }
+            let path = if decoded.is_empty() {
+                document.path.clone()
+            } else {
+                document.path.parent().unwrap().join(decoded.as_ref())
+            };
+            edge.target_path = Some(store::display_path(&self.root, &path));
+            let canonical = path.canonicalize().map_err(|e| {
+                (
+                    "broken_link",
+                    format!("Cannot resolve {destination:?}: {e}"),
+                )
+            })?;
+            edge.target_path = Some(store::display_path(&self.root, &canonical));
+            if let Some(&index) = self.paths.get(&canonical) {
+                let referenced = &self.documents[index];
+                edge.target = Some(referenced.metadata.id.clone());
+                if self.ids[&referenced.metadata.id].len() != 1 {
+                    edge.resolution = Resolution::Ambiguous;
+                    return Err((
+                        "ambiguous_reference",
+                        format!(
+                            "Referenced entity {} has multiple definitions",
+                            referenced.metadata.id
+                        ),
+                    ));
+                }
+                target = Some(index);
+                if let Some(fragment) = &edge.fragment
+                    && !referenced.markdown.anchors.contains(fragment)
+                {
+                    return Err((
+                        "broken_fragment",
+                        format!("No heading {fragment:?} in {}", referenced.relative_path),
+                    ));
+                }
+            } else {
+                if canonical.starts_with(&self.root)
+                    && canonical.extension().is_some_and(|ext| ext == "md")
+                {
+                    return Err((
+                        "invalid_reference_target",
+                        format!(
+                            "{} is not a valid specification entity",
+                            canonical.display()
+                        ),
+                    ));
+                }
+                edge.resolution = Resolution::File;
+                if let Some(fragment) = &edge.fragment {
+                    if !canonical.extension().is_some_and(|ext| ext == "md") {
+                        return Err((
+                            "unsupported_fragment",
+                            "Section fragments are supported only for Markdown files".into(),
+                        ));
+                    }
+                    let anchors = external_anchors
+                        .entry(canonical.clone())
+                        .or_insert_with(|| {
+                            fs::read_to_string(&canonical)
+                                .map(|body| markdown::inspect(&body).anchors)
+                                .map_err(|e| e.to_string())
+                        });
+                    match anchors {
+                        Ok(anchors) if anchors.contains(fragment) => {}
+                        Ok(_) => {
+                            return Err((
+                                "broken_fragment",
+                                format!("No heading {fragment:?} in {}", canonical.display()),
+                            ));
+                        }
+                        Err(error) => return Err(("read_reference", error.clone())),
+                    }
+                }
+            }
+            if self.ids[&document.metadata.id].len() != 1 {
+                edge.resolution = Resolution::Ambiguous;
+            }
+            Ok(())
+        })();
+        if let Err((code, message)) = resolved {
+            if edge.resolution != Resolution::Ambiguous {
+                edge.resolution = if code == "broken_link" {
+                    Resolution::Missing
+                } else {
+                    Resolution::Invalid
+                };
+            }
+            let mut finding = Finding::error(code, message, edge.location.clone());
+            finding.entity = Some(edge.source.clone());
+            self.findings.push(finding);
+        }
+        self.push_edge(source, target, edge);
+    }
+
+    fn validate_cycles(&mut self, relation: Relation) {
+        // Iterative DFS: deep refinement chains must not consume the call stack.
+        let mut adjacency = vec![vec![]; self.documents.len()];
+        for edge in &self.edges {
+            if edge.edge.relation == relation
+                && edge.edge.resolution == Resolution::Resolved
+                && let Some(target) = edge.target
+            {
+                adjacency[edge.source].push(target);
+            }
+        }
+        let mut colors = vec![0u8; self.documents.len()];
+        let mut positions = vec![0usize; self.documents.len()];
+        for root in 0..self.documents.len() {
+            if colors[root] != 0 {
+                continue;
+            }
+            let mut path = vec![];
+            let mut stack = vec![(root, false)];
+            while let Some((node, exit)) = stack.pop() {
+                if exit {
+                    colors[node] = 2;
+                    path.pop();
+                } else if colors[node] == 1 {
+                    let members: Vec<String> = path[positions[node]..]
+                        .iter()
+                        .map(|&index: &usize| self.documents[index].metadata.id.clone())
+                        .collect();
+                    let document = &self.documents[node];
+                    let mut finding = Finding::error(
+                        "cycle",
+                        format!(
+                            "{} cycle: {} -> {}",
+                            relation.field(),
+                            members.join(" -> "),
+                            document.metadata.id
+                        ),
+                        document.location(relation.field()),
+                    );
+                    finding.entity = Some(document.metadata.id.clone());
+                    finding.related = members;
+                    self.findings.push(finding);
+                } else if colors[node] == 0 {
+                    colors[node] = 1;
+                    positions[node] = path.len();
+                    path.push(node);
+                    stack.push((node, true));
+                    for &child in adjacency[node].iter().rev() {
+                        stack.push((child, false));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn resolve(&self, id: &str) -> Result<usize, String> {
+        match self.ids.get(id).map(Vec::as_slice) {
+            Some([index]) => Ok(*index),
+            Some(indices) => Err(format!(
+                "Ambiguous ID {id:?}: {}",
+                indices
+                    .iter()
+                    .map(|&i| self.documents[i].relative_path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+            None => Err(format!("Unknown entity ID {id:?}")),
+        }
+    }
+
+    pub fn errors(&self) -> usize {
+        self.findings
+            .iter()
+            .filter(|finding| finding.severity == "error")
+            .count()
+    }
+
+    pub fn coverage(&self) -> Value {
+        json!({"files_discovered": self.files_discovered, "entities_loaded": self.documents.len(),
+            "metadata_checked": true, "typed_relationships_checked": true,
+            "markdown_references_checked": self.mode == LoadMode::Full})
+    }
+
+    fn indices(&self, node: usize, direction: Direction) -> Vec<usize> {
+        let mut indices = BTreeSet::new();
+        if direction != Direction::In {
+            indices.extend(&self.outgoing[node]);
+        }
+        if direction != Direction::Out {
+            indices.extend(&self.incoming[node]);
+        }
+        indices.into_iter().copied().collect()
+    }
+
+    fn neighbor(&self, edge: &GraphEdge, node: usize, direction: Direction) -> Option<usize> {
+        if edge.edge.resolution != Resolution::Resolved {
+            return None;
+        }
+        match direction {
+            Direction::Out => edge.target,
+            Direction::In => Some(edge.source),
+            Direction::Both if edge.source == node => edge.target,
+            Direction::Both => Some(edge.source),
+        }
+    }
+
+    pub fn references(&self, node: usize, direction: Direction, relations: &[Relation]) -> Value {
+        json!({"entity": self.documents[node].metadata.id,
+            "edges": self.indices(node, direction).into_iter().filter_map(|index| {
+                let edge = &self.edges[index].edge;
+                (relations.is_empty() || relations.contains(&edge.relation)).then_some(edge)
+            }).collect::<Vec<_>>()})
+    }
+
+    pub fn traverse(
+        &self,
+        root: usize,
+        direction: Direction,
+        relations: &[Relation],
+        depth: usize,
+    ) -> Value {
+        let mut distances = BTreeMap::from([(root, 0usize)]);
+        let mut queue = VecDeque::from([root]);
+        while let Some(node) = queue.pop_front() {
+            let distance = distances[&node];
+            if distance >= depth {
+                continue;
+            }
+            for index in self.indices(node, direction) {
+                let edge = &self.edges[index];
+                if !relations.is_empty() && !relations.contains(&edge.edge.relation) {
+                    continue;
+                }
+                if let Some(next) = self.neighbor(edge, node, direction)
+                    && let std::collections::btree_map::Entry::Vacant(entry) = distances.entry(next)
+                {
+                    entry.insert(distance + 1);
+                    queue.push_back(next);
+                }
+            }
+        }
+        let mut edges = BTreeSet::new();
+        let mut boundary = BTreeSet::new();
+        let mut frontier = BTreeSet::new();
+        for &node in distances.keys() {
+            for index in self.indices(node, direction) {
+                let edge = &self.edges[index];
+                if !relations.is_empty() && !relations.contains(&edge.edge.relation) {
+                    continue;
+                }
+                if let Some(neighbor) = self.neighbor(edge, node, direction)
+                    && !distances.contains_key(&neighbor)
+                {
+                    boundary.insert(index);
+                    frontier.insert(self.documents[node].metadata.id.clone());
+                    continue;
+                }
+                edges.insert(index);
+            }
+        }
+        let mut entities: Vec<_> = distances
+            .keys()
+            .map(|&index| self.documents[index].projection(true))
+            .collect();
+        entities.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+        json!({"root": self.documents[root].metadata.id, "entities": entities,
+            "edges": edges.into_iter().map(|index| &self.edges[index].edge).collect::<Vec<_>>(),
+            "boundary_edges": boundary.into_iter().map(|index| &self.edges[index].edge).collect::<Vec<_>>(),
+            "frontier": frontier, "truncated": !frontier.is_empty()})
+    }
+}

@@ -1,0 +1,77 @@
+---
+name: intent-from-code
+description: Reconstructs an existing application's intended behavior as implementation-independent Intent v2 specifications through codebase analysis and an interactive user interview. Use when the user wants specifications sufficient to rebuild or replace an application while preserving its agreed behavior and external contracts.
+---
+
+# Reconstruct intent from an application
+
+Produce a coherent set of specs from which another implementer could build a
+behaviorally equivalent application within the agreed scope, without consulting
+the original implementation. This is an interactive discovery workflow, not an
+automatic conversion of code into requirements.
+
+## Required shared guidance
+
+Read and apply the sibling [intent-specs skill](../intent-specs/SKILL.md), including
+its authoring reference, before writing specification files. Resolve that path
+relative to this skill's directory, not the application directory. If skill
+resources are exposed by name, load `intent-specs` through that mechanism instead.
+Both skills must be available together; do not substitute the legacy v1 skill if
+the dependency is missing. Report a missing dependency before authoring.
+
+Read [discovery and interview guidance](references/discovery.md) for analysis and
+session management. Use [the coverage review](references/coverage.md) to check that
+the agreed application boundary is specified beyond its happy paths.
+
+## Workflow
+
+1. **Establish scope with the user.** Identify the application, version or baseline,
+   actors, external boundaries, and required compatibility. Clarify whether the
+   target preserves observed behavior or intentionally changes selected behavior.
+   Begin useful read-only investigation while unresolved scoping answers arrive.
+2. **Map the application from its boundaries inward.** Inventory commands, APIs,
+   UI workflows, incoming and outgoing messages, durable formats, integrations,
+   and relevant background activity. Trace representative paths through code and
+   tests. Keep observations separate from hypotheses and user decisions.
+3. **Propose a behavioral model.** Group coherent activities into candidate
+   capabilities, with shared terminology, abstract state, and actions. Identify
+   local rules, global invariants, compositions, and environmental assumptions.
+   Use the source as evidence without copying its component decomposition.
+4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
+   at a time. Bring concrete findings and counterexamples, ask focused questions,
+   incorporate actual answers, and write the corresponding files as understanding
+   develops. Material unknowns stay open; do not invent answers to finish the set.
+5. **Review complete flows and cross-cutting rules.** Cover failures, permissions,
+   concurrency, recovery, and exact interfaces using the coverage reference. Follow
+   inconsistencies back to their causes and resolve them with the user.
+6. **Check reconstruction sufficiency.** Walk the scope inventory against the
+   written entities. Use queries and validation where helpful, then review the
+   specification without relying on source internals. Resolve material ambiguities
+   or report them as gaps. Declare completion only for the agreed covered scope.
+
+## Interaction and authority
+
+- The interview is essential. Do not read the code, generate all files, and call
+  them accepted without meaningful discussion of the model and material choices.
+- Ask one or a small connected set of questions at a time. Investigate answers
+  available in the repository before asking the user to explain code mechanics.
+- An observed behavior, a passing test, or an old document is evidence, not
+  automatic authority. Surface conflicts and likely bugs; ask what must be kept.
+- Capture clear existing contracts as grounded drafts. Ask about consequential
+  interpretations, omissions, and policy choices rather than seeking approval for
+  every file write or re-confirming decisions the user has already supplied.
+- If the user pauses the interview or cannot resolve a necessary question, retain
+  the draft and open questions and state the gap. Do not claim a complete replica
+  specification on the basis of unanswered questions.
+
+## Deliverables
+
+- Capability, Requirement, and Assumption files in the agreed specification root.
+- A compact coverage and decision record outside that root when needed to support
+  the investigation across turns. Keep implementation evidence there, rather than
+  making source paths necessary to understand the normative specification.
+- A final account of scope covered, external contracts, intentional differences,
+  unresolved gaps or delegated choices, and structural validation performed.
+
+Do not implement the replacement or refactor the original as part of this skill
+unless the user also requests that work.

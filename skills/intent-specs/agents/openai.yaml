@@ -1,0 +1,4 @@
+interface:
+  display_name: "Intent Specifications"
+  short_description: "Author and review Intent v2 specifications"
+  default_prompt: "Use $intent-specs to develop a coherent specification of this behavior, using graph queries and validation where useful."

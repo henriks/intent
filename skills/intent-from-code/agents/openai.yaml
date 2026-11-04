@@ -1,0 +1,4 @@
+interface:
+  display_name: "Intent from Code"
+  short_description: "Explore code and interview users to recover intent"
+  default_prompt: "Use $intent-from-code to explore this application and work with me interactively on specifications sufficient to rebuild its agreed behavior and external interfaces."

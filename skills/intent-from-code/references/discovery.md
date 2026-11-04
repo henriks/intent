@@ -1,0 +1,142 @@
+# Discovery and interactive specification
+
+## Establish the reconstruction boundary
+
+Start from the user's named application and stated goal. Inspect enough of the
+repository to ask informed questions. Resolve material ambiguity about:
+
+- Which application or deployable is included, and which version or baseline.
+- Who or what uses it, and which surrounding services remain outside it.
+- Whether compatibility means the same workflows, wire interfaces, CLI behavior,
+  persistent file formats, or some agreed subset.
+- Which known behavior should change intentionally, and which must be preserved.
+- Where the resulting specs belong and which existing intent is already accepted.
+
+Use ordinary judgment for filenames and investigation order. Do not turn those
+mechanical choices into an approval queue. If a product boundary is unresolved,
+continue independent inspection but do not silently fix that boundary yourself.
+
+## Investigate from externally meaningful behavior
+
+Use the repository's navigation tools. Begin with entry points, user-facing
+documentation, public contracts, existing specs, tests, and sample fixtures. Trace
+representative operations far enough to understand their state changes, outcomes,
+and failure behavior. Read implementation detail to discover behavior, then
+translate it into the application's vocabulary.
+
+Look beyond exposed request handlers: background actions, scheduled work, imports,
+exports, callbacks, hooks, configuration, recovery, and interactions with external
+systems can change what users observe. Trace an action through its full lifecycle
+and affected roles rather than treating one successful function call as the unit
+of specification.
+
+Run existing local tests or controlled examples where they help establish an
+unclear behavior and fit the task's authorization. Prefer isolated fixtures for
+experiments. Describe an experiment's limits; a tested example does not establish
+a universal rule. Discovery does not authorize changing production state, fixing
+application bugs, or contacting users or maintainers.
+
+Do not mirror files, classes, services, tables, or internal layers as capability
+boundaries. A single activity can span several modules, and one module can mix
+unrelated activities. Look for a coherent purpose and independently explainable
+behavior.
+
+## Keep evidence and intent distinguishable
+
+For material findings, record their epistemic status in the investigation notes:
+
+| Status | Meaning | Next use |
+| --- | --- | --- |
+| Observed | Supported by a code path, test, interface definition, or controlled run | A grounded draft candidate; identify context and limitations |
+| Inferred | A plausible generalization, purpose, or interpretation | Challenge with evidence and the interview |
+| Decided | A material policy or interpretation actually supplied or resolved by the user | Encode the accepted commitment and useful rationale |
+| Open | Missing, conflicting, or inaccessible evidence or a pending decision | Ask, investigate, or mark explicitly outside the agreed scope |
+
+These are working-note labels, not new entity types or YAML fields. A user can
+decide to preserve an observed contract, replace it, or delegate a choice. Do not
+equate confidence in an observation with agreement that it should be normative.
+
+Keep source paths, line references, and experiment results in these notes where
+they help audit a finding. The normative specification must stand on its own;
+"behaves like handler X" or "see this test" is not an adequate rule. Existing
+tests are evidence, not a substitute for explaining the behavior they exercise.
+
+## Conduct the interview around concrete choices
+
+Present a concise behavioral finding, explain the consequential uncertainty, and
+ask a focused question. For example:
+
+> The retry path accepts the same request identifier twice, and the tests expect
+> one order. The notification path can still send two emails. Should the contract
+> guarantee one order only, or should the notification also be deduplicated?
+
+This question distinguishes an observed invariant from an unconfirmed global
+guarantee. It does not ask the user to explain internal helper functions.
+
+For each important activity, explore:
+
+- The purpose, relevant actors, and vocabulary.
+- Initial state, valid actions, conditions, and outcomes.
+- What must never happen and what must eventually happen.
+- Which boundaries must remain compatible and which details are flexible.
+- Failure and counterexamples that could invalidate the proposed rule.
+- What the software controls versus what it relies on externally.
+
+Use one representative flow to make the model tangible, then vary it. Ask how
+retries, missing information, different actors, partial failures, and competing
+actions affect the outcome. Generalize the answers into capabilities and
+Requirements instead of retaining a large scenario catalog as the specification.
+
+Let the user's answers steer subsequent exploration. Summarize consequential
+decisions and the next uncertainty; avoid repeatedly presenting the entire model.
+If input is asynchronous, investigate independent paths while waiting. Elapsed
+time is not an answer. If the user cannot answer, retain the gap or negotiate an
+explicit limit to the target scope.
+
+## Write while understanding develops
+
+After a coherent part of the interview, draft or revise its entities using the
+base skill. Do not wait for every question in the application to be answered
+before making the understanding inspectable. Conversely, do not create a complete
+normative graph from inferred decisions before the interview has occurred.
+
+Reconcile newly discovered interactions with existing files. Extract cross-cutting
+invariants as Requirements with all relevant `specifies` targets. Describe chosen
+composition in prose and explain the assumptions behind guarantees. Keep exact
+external names, values, and structures where compatibility requires them.
+
+When behavior is accidental or contradictory, bring it to the user. The source
+need not become the target specification in every detail. Record intentional
+differences explicitly so a replacement implementer knows which behavior to omit
+or change. Distinguish this initial reconstruction from future development:
+after intent is accepted, subsequent changes proceed from intent to code.
+
+## Preserve continuity
+
+For a substantial investigation, keep a compact record outside `.intent`, using
+the repository's established documentation location or a file such as
+`docs/spec-discovery.md`. Include:
+
+- Agreed scope, baseline, compatibility, and exclusions.
+- The current activity/interface inventory and proposed entity IDs.
+- Evidence for consequential findings and actual interview decisions.
+- Open questions, conflicts, and the current interview focus.
+- Coverage status and validation results, including unavailable tools.
+
+Reference authoritative entity IDs instead of duplicating their requirements.
+The record supports the process; it is not an extra source of binding policy.
+On resumption, read it and the linked specs before asking resolved questions again.
+
+## Readiness review
+
+Use the coverage reference to review the whole agreed boundary. Then reason from
+the specs alone: could an implementer enumerate the actions and interface
+contracts, construct the initial abstract state, preserve the invariants, and
+handle required failures without asking what the original code does?
+
+Turn each substantive remaining ambiguity into a focused interview question.
+An unavailable dependency or inaccessible subsystem is a coverage gap, not evidence
+that it has no behavior. Completion requires material gaps to be resolved,
+deliberately delegated within explicit constraints, or excluded by the agreed
+scope. The conclusion is reconstruction sufficiency for that scope, not a proof
+of exhaustive correctness for every conceivable environment.

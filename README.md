@@ -1,0 +1,270 @@
+# Intent v2
+
+Intent specifies the software. An agent and a person develop that intent together;
+the agent edits Markdown files, then uses this read-only Rust CLI to query the
+specification graph and check structural invariants. Implementation follows the
+reconciled intent.
+
+This branch starts v2 from a clean slate. The previous Go application and TUI
+remain in Git history. The working explanation, research, ontology, and authoring
+guidelines are in [v2.md](v2.md). The repository's own specification is in
+[.intent](.intent).
+
+## Build and run
+
+Rust 1.89 or newer is required.
+
+```sh
+cargo build --release --locked
+./target/release/intent --help
+./target/release/intent ontology --pretty
+./target/release/intent query
+./target/release/intent validate
+```
+
+Use `cargo install --path . --locked` to install the `intent` executable.
+
+## Specification format
+
+Store one entity per Markdown file anywhere below `.intent/`. Each file begins
+with YAML front matter containing a stable `id`, `type`, and `title`:
+
+```markdown
+---
+id: REQ-invitation-admission
+type: requirement
+title: Accepted invitations grant membership
+specifies:
+  - CAP-invitations
+  - CAP-membership
+refines:
+  - REQ-membership-consent
+---
+
+## Statement
+
+Accepting an invitation grants membership in its target project through
+[Membership's Grant action](../capabilities/membership.md#grant).
+```
+
+The example is schematic: all referenced entities must also exist. There are three
+entity types:
+
+| Type | Describes |
+| --- | --- |
+| `capability` | A coherent activity through its purpose, abstract state, and actions |
+| `requirement` | An intended outcome, constraint, or chosen policy |
+| `assumption` | A condition relied upon about the environment |
+
+Four optional relationship fields accept lists of IDs:
+
+| Field | Source type | Target type |
+| --- | --- | --- |
+| `part_of` | capability | capability |
+| `specifies` | requirement | capability |
+| `refines` | requirement | requirement |
+| `assumes` | requirement | assumption |
+
+IDs and titles must be nonempty strings. Quote numeric or boolean-looking strings;
+the tool does not coerce them. IDs cannot contain whitespace. Unknown fields,
+duplicate YAML keys, invalid types, and scalar relationship values are errors.
+An omitted relationship list is empty; `[]` is an explicit empty list. Null is not
+an empty list. The body remains ordinary Markdown; headings are authoring
+conventions rather than a second structured specification language.
+
+IDs are authoritative. Files can be renamed independently of their IDs, provided
+Markdown links to them are updated. Folders do not imply semantic relationships.
+
+## Commands
+
+All successful command invocations return one JSON document. Use the global
+`--pretty` flag for indentation. Neither a Markdown renderer nor a TUI is included.
+
+```sh
+# Schema discovery works without a specification directory.
+intent ontology
+
+# List metadata, or search all terms across ID, title, and body.
+intent query
+intent query --type requirement
+intent query --text "partial results" --body
+intent list                         # alias for query
+
+# Read the full Markdown body using an exact, stable ID.
+intent get CAP-querying
+
+# Explicit relationships and Markdown references are separate edge kinds.
+intent refs REQ-partial-results
+intent backlinks CAP-querying
+intent backlinks CAP-querying --relation specifies
+intent refs REQ-partial-results --relation refines,assumes
+
+# Traverse selected edge kinds in either direction.
+intent traverse CAP-querying --direction in --relation specifies --depth 1
+intent traverse REQ-partial-results --direction both --depth 2
+
+# Check the complete specification directory.
+intent validate
+```
+
+Relations can be repeated or comma-separated. The available names are `part_of`,
+`specifies`, `refines`, `assumes`, and `reference`. With no filter, edge queries and
+traversals include every kind. Traversal defaults to both directions and depth 2;
+depth 0 returns the root and its boundary edges. `get` and entity-rooted queries
+require an exact ID; duplicate IDs are ambiguous, including when a Markdown link
+names one of the duplicate files directly.
+
+### Root discovery
+
+`--root DIRECTORY` names the specification directory itself, not its parent:
+
+```sh
+intent --root /path/to/project/.intent validate
+```
+
+Otherwise `INTENT_ROOT` is used, if set. Without either, the CLI searches the current
+directory and its ancestors for `.intent`. Scanning is recursive and deterministic.
+Every `.md` file under the specification root is expected to be an entity; keep
+general documentation outside it. Discovery does not follow symbolic links and
+reports them as errors rather than silently omitting potential entities.
+
+### Responses and incomplete results
+
+The response envelope includes:
+
+- `version`: API version, currently `2`.
+- `command`, `root`, and `scope`: the operation, specification directory, and
+  filters or traversal limits used.
+- `ok`: whether the requested operation succeeded. For `validate`, this means
+  structural validation passed.
+- `complete`: false if errors were encountered in the checked data, the query
+  failed, or traversal omitted reachable entities at its depth boundary.
+- `coverage`: file and entity counts, and which kinds of data were checked.
+- `data`: entities, edges, traversal results, or validation counts.
+- `findings`: errors with stable codes, file locations, and relevant entity IDs.
+
+Queries remain usable when unrelated files are invalid: they return the usable
+data with findings and `complete: false`. A metadata query can be complete for
+that operation without checking body encoding or Markdown links. Always inspect
+`coverage`; `complete` is not a claim of semantic correctness or a consistent
+snapshot across concurrent file edits.
+
+Traversals include bodies for reached entities, `frontier` IDs, and `boundary_edges`
+that would reach outside the requested depth. Missing, invalid, or ambiguous edges
+are exposed but not followed. Local links to non-entity files are terminal
+references, not additional specification entities. Results are confined to the
+discovered root. The tool never claims that a neighborhood contains every semantic
+consequence of an intent change.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Query returned, potentially with explicitly incomplete results; or validation passed |
+| `1` | Repository validation found structural errors |
+| `2` | Query could not execute, such as a missing root or unknown/ambiguous ID; or CLI usage was invalid |
+
+Root and lookup failures use JSON findings. Argument syntax errors are reported by
+the command parser on stderr; use `--help` for command syntax.
+
+## Markdown references
+
+The CLI uses a small scanner for single-line `[label](destination)` links and
+plain ATX headings (`# Heading` through `###### Heading`); it does not parse or
+render general Markdown. Fenced and indented code, single-line backtick spans,
+and image destinations do not create reference edges. Reference-style links and
+definitions, nested labels, link titles, escaped destinations, and multiline links
+are outside the supported syntax. Recognized unsupported inline forms produce
+`link_syntax` findings. Percent-encode spaces and parentheses in destinations.
+Other prose remains opaque. URLs with a scheme
+(including `https:` and `mailto:`), and network-path URLs beginning with `//`, are
+external citations and are not traversed or fetched.
+
+Local paths are relative to the source file. Percent-encoded paths and fragments
+are decoded as UTF-8; a query-string component is ignored for file lookup. Empty
+paths refer to the current file. A resolved entity reference uses the target's
+front matter ID, while preserving its path, destination text, and optional section.
+Files outside the specification may be referenced, but do not become entities.
+
+Fragments identify Markdown headings. The supported heading convention is:
+
+1. Take the plain heading text, remove optional space-separated closing hashes,
+   and lowercase it. Inline formatting is not interpreted.
+2. Preserve Unicode alphanumeric characters, `_`, and `-`; turn each whitespace
+   character into `-`; remove other characters.
+3. Repeated anchors receive `-1`, `-2`, and so on, skipping names already used.
+
+Fragment matching is case-sensitive after URL decoding. Setext headings, custom
+heading attributes, raw HTML anchors, and fragments in non-Markdown files are not
+supported. Ordinary local file links are
+checked for existence. A fragment into an external Markdown file is checked by
+reading its headings, without adding it to the specification graph.
+
+## Validation
+
+The first implementation checks schema shape, duplicate IDs, typed endpoint
+existence and types, duplicate and self relationships, cycles in `part_of` and
+`refines`, and broken local file or heading links. Ordinary reference cycles are
+allowed. Failed file reads and ambiguous references remain visible.
+
+Structural validation does not establish that prose is consistent, refinements
+are sufficient, assumptions are true, or an implementation matches its intent.
+The agent and user still review those questions together. Open questions in prose
+are preserved; they are not automatically resolved or treated as accepted policy.
+
+## Reading strategy and implementation
+
+The loading strategy is inspired by the sibling `../ticket` repository's buffered
+metadata reads and selected-body loading:
+
+- `query` without `--text` or `--body` stops after front matter. `get` reads headers
+  to resolve stable IDs and then loads only the selected body.
+- Edge queries restricted to typed relationships also read only front matter.
+- Search, full edge queries, traversal, and validation read each entity body once
+  and scan file references and plain section headings without rendering.
+- IDs, paths, outgoing edges, and incoming edges are indexed in memory. Hierarchy
+  checks use iterative DFS so deep chains do not depend on call-stack depth.
+- Each invocation rebuilds from files. There is no persistent cache, watcher,
+  background process, or index to synchronize with agent edits.
+
+This adapts ticket's CLI reading techniques, rather than copying its browser's
+long-lived file cache. Body storage is retained once per loaded entity. Queries
+return original Markdown rather than a rendered representation.
+
+The implementation is split into front matter/file loading (`store`), Markdown
+inspection (`markdown`), graph indexes and checks (`graph`), shared types (`model`),
+and the CLI response contract (`main`).
+
+## Agent skills
+
+Two reusable skill bundles live in [skills](skills):
+
+- [intent-specs](skills/intent-specs/SKILL.md) covers the v2 model, authoring and
+  review guidelines, and selective use of the read-only CLI.
+- [intent-from-code](skills/intent-from-code/SKILL.md) builds on that skill to
+  explore an existing application and interview its user while developing specs
+  sufficient to reproduce the agreed behavior and external contracts.
+
+Keep both directories together as siblings when distributing or installing them;
+the reconstruction skill explicitly loads the general skill. Its coverage review
+distinguishes accepted intent from source observations, open questions, and
+deliberately flexible implementation choices.
+
+Example requests:
+
+```text
+Use $intent-specs to specify this behavior and reconcile affected requirements.
+Use $intent-from-code to explore this application and interview me about a specification for its replacement.
+```
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+`make all` runs those checks and produces the release binary. Integration tests
+exercise the real CLI, partial repositories, graph invariants, Markdown links,
+query scope, metadata-only reading, and the read-only contract.

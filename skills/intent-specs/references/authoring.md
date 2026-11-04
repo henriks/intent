@@ -1,0 +1,239 @@
+# Model and authoring guidelines
+
+## Files and identity
+
+Use the project's established specification root, normally `.intent/`. Each
+entity has one Markdown file with leading YAML front matter. Its ID is canonical
+and stable across title and path changes. One commitment has one authoritative
+home; other descriptions reference it.
+
+Required fields are `id`, `type`, and `title`. Only these optional relationship
+fields are supported: `part_of`, `specifies`, `refines`, `assumes`. Their values
+are lists of target IDs, including `[]` for an empty list. Omission means empty.
+Do not use null or a scalar where a list is expected. IDs and titles are nonempty
+strings; IDs contain no whitespace. Quote numeric or boolean-looking strings.
+
+Do not add front matter fields such as `status`, `confidence`, `evidence`, or
+`verified_by`: the current schema rejects unknown fields. Place relevant context,
+rationale, examples, and open questions in the body. Investigation notes and
+coverage records that are not entities belong outside the specification root.
+
+Use readable IDs, commonly `CAP-...`, `REQ-...`, and `ASM-...`; the explicit type,
+not the prefix, determines meaning. Folders provide browsing locality only.
+
+## Entities
+
+| Type | Responsibility | Useful body sections |
+| --- | --- | --- |
+| `capability` | A coherent activity with a purpose and an abstract behavioral model | Purpose, State, Actions; a short Example where helpful |
+| `requirement` | An intended outcome, constraint, invariant, or selected policy | Statement, Rationale; relevant interface contract or open questions |
+| `assumption` | A condition relied upon about the surrounding environment | Statement, Basis, Limits |
+
+A capability is a state-machine description in the broad sense. State can contain
+sets, relationships, identities, quantities, and time-related facts; it need not be
+a small diagram of named lifecycle states. It includes the model needed to
+explain its actions. Shared terms can be defined there and linked elsewhere.
+There is no separate domain-term entity in the initial ontology.
+
+Goals and invariants are Requirements at different scopes. Decisions explain the
+selected behavior alongside it. Scenarios are examples rather than peer entities.
+Do not expand the ontology simply to classify more prose.
+
+## Relationships
+
+Write only the source-to-target direction. Backlinks are derived.
+
+| Source | Field | Target | Semantic claim |
+| --- | --- | --- | --- |
+| Capability | `part_of` | Capability | Source is a constituent activity of target |
+| Requirement | `specifies` | Capability | Source states an obligation governing target |
+| Requirement | `refines` | Requirement | Source makes part or all of target's obligation more precise |
+| Requirement | `assumes` | Assumption | Fulfilling source relies on target being true |
+
+All four permit multiple targets. `part_of` and `refines` must be acyclic. Duplicate
+and self relationships are invalid. Multiple parents can represent shared activity.
+Containment does not import state or automatically apply a parent's requirements
+to its children; identify the governed capabilities explicitly.
+
+A refinement is a partial elaboration, not an assertion of grouped logical
+sufficiency. Explain which parent case it addresses, what companion obligations
+and assumptions it needs, and what remains uncovered. A refinement cannot quietly
+relax a still-accepted parent rule. Record unselected alternatives as rationale,
+not as additional binding refinements.
+
+`specifies` identifies scope, not fulfillment. A requirement can specify several
+capabilities to describe their interaction. The prose states the trigger,
+conditions, and consequences; the links do not imply sequencing or atomicity.
+
+## Ordinary references
+
+Use relative, single-line inline links such as
+`[Membership](../capabilities/membership.md)`. These are file references, not
+typed claims. IDs in relationship fields and paths in explanatory links serve
+different purposes. Update path links when moving files; keep IDs stable.
+
+Prefer a file link unless a section makes the reference meaningfully more
+precise. An optional `#grant` fragment can identify a plain `## Grant` heading.
+The utility lowercases heading text, preserves alphanumeric characters, `_`, and
+`-`, converts each whitespace character to `-`, and removes other characters.
+Repeated anchors receive `-1`, `-2`, and so on. Keep referenced headings simple.
+
+The scanner supports a narrow subset, not arbitrary Markdown: no reference-style
+links, nested labels, link titles, multiline links, custom heading attributes, or
+HTML anchors. Percent-encode spaces and parentheses in paths. Fenced code,
+indented code, single-line backtick spans, and images do not create graph links.
+External citations are not traversed. Consult the actual CLI documentation if a
+different installed v2 version extends these conventions.
+
+## Writing rules
+
+1. **Give capabilities a coherent purpose and local behavior.** Describe the
+   benefit and the activity that provides it. A reader should understand the
+   local outcomes without reading all product-specific interactions. Split
+   activities when unrelated purposes pull their rules in different directions.
+   Aggregate capabilities may explain how constituent activities fit together.
+2. **Include the model the behavior needs.** Define identities, relevant
+   relationships, units, initial conditions, and meaningful distinctions. State
+   what changes and what must remain unchanged. A shared person or resource ID
+   does not make all of its properties shared between capabilities.
+3. **Make actions implementable from the description.** Identify actors, inputs,
+   conditions, effects, outputs, and observable errors. Specify relevant retries,
+   concurrent actions, ordering, restart behavior, and time boundaries. Distinguish
+   permitted transitions from obligations to eventually make progress.
+4. **Describe composition explicitly.** Give an interaction its own Requirement
+   when it needs a stable identity. Name the initiating action or request,
+   conditions, receiving capability actions, and observable consequences. Define
+   relevant partial failures and consistency guarantees. Keep a readable overview
+   when several obligations jointly determine an end-to-end flow.
+5. **Preserve external contracts precisely.** Document the agreed compatibility
+   surface: request and response forms, command grammar, events, error categories
+   and codes, units, default values, normalization, ordering, and durable formats
+   where relevant. Exact field names or bytes can be necessary even though the
+   internal implementation remains open.
+6. **Separate control from reliance.** Explain what the software observes and
+   controls, and what an external actor or dependency must supply. Give an
+   Assumption its basis, limits, and impact on the promised behavior. Put an
+   assumption-dependent guarantee in a Requirement so the dependency is queryable.
+7. **Use examples to discover and explain rules.** A short story can explain how
+   an activity delivers its purpose. Test generalizations with counterexamples
+   and boundary cases, then state the resulting obligation generally. A handful
+   of happy paths does not define all admissible behavior.
+8. **Keep one authoritative home at useful granularity.** Local state and action
+   rules normally stay in the capability. Extract Requirements for independent
+   revision, rationale, refinement, assumptions, or cross-capability scope. Link
+   instead of duplicating obligations. Do not make every action or sentence a node.
+9. **Distinguish decisions, gaps, and freedom.** Explain significant policy
+   choices and alternatives. Mark unresolved questions explicitly. When a choice
+   is deliberately left to the implementer, state the conditions all choices must
+   preserve. Silence does not make a product decision optional.
+10. **Reconcile the current specification.** Read relevant incoming and outgoing
+    relationships before revising a commitment. Update affected definitions,
+    obligations, assumptions, and explanations together. Check meaning as well as
+    structure; resolve affected contradictions before relying on the revision for
+    implementation. Existing unrelated open work can remain visible.
+
+## Choosing the level of detail
+
+Describe behavior with domain language and externally observable effects. Keep
+frameworks, class names, handler decomposition, database tables, query plans,
+queues, and algorithms out of normative statements unless the user has made a
+particular choice part of the compatibility boundary.
+
+For example, replace "the handler uses an UPSERT into project_members" with
+"granting membership twice leaves exactly one membership for that person and
+project." Preserve an externally consumed database layout or export format when
+it really is an interface; do not hide required compatibility behind abstraction.
+
+The test is whether an implementer could use a different internal design while
+still knowing exactly which behavior must be preserved. Specify abstract durable
+state and recovery guarantees when they matter, without prescribing storage.
+
+## Small example
+
+The following two capabilities have local meaning independent of their
+application-specific composition.
+
+`capabilities/invitations.md`:
+
+```markdown
+---
+id: CAP-invitations
+type: capability
+title: Invitations
+---
+
+## Purpose
+
+Let a named recipient accept or decline an offer to participate in a target.
+
+## State
+
+Each invitation identifies its inviter, recipient, and target, and is open,
+accepted, declined, or withdrawn. Initially there are no invitations.
+
+## Actions
+
+### Accept
+
+An actor matching the recipient can accept an open invitation. It becomes
+accepted and returns the recipient and target. Other invitations are unchanged.
+A closed invitation cannot be newly accepted.
+```
+
+`capabilities/membership.md`:
+
+```markdown
+---
+id: CAP-membership
+type: capability
+title: Membership
+---
+
+## Purpose
+
+Track which people belong to each project.
+
+## State
+
+A set of person-project memberships, initially empty.
+
+## Actions
+
+### Grant
+
+Given a person and project identity, ensure their membership exists. Repeating
+the operation has no additional effect. Other memberships are unchanged.
+```
+
+`requirements/admission.md`:
+
+```markdown
+---
+id: REQ-admission
+type: requirement
+title: Acceptance admits the invitee
+specifies: [CAP-invitations, CAP-membership]
+---
+
+## Statement
+
+For invitations whose targets are projects, a successful acceptance must grant
+the returned recipient membership in the target project through
+[Membership's Grant action](../capabilities/membership.md#grant).
+
+## Open questions
+
+What may a caller observe if acceptance succeeds but granting membership fails?
+```
+
+This is a format and composition example, not a complete application. The open
+question is a real specification gap. Other invitation actions and external
+contracts must also be specified before claiming the activity is complete.
+
+## Review before relying on the specification
+
+Check that every material obligation has a home, that linked descriptions agree,
+and that a fresh implementer can identify initial state, actions, invariants,
+external interfaces, failure behavior, and implementation freedom for the agreed
+scope. Identify coverage limits and unresolved choices explicitly. Structural
+validation can establish graph integrity, not these semantic conclusions.

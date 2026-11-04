@@ -1,13 +1,21 @@
 This project uses a CLI ticket system for task management. Run `tk help` when you need to use it.
 
+## V2 scope
+
+This branch is the Rust v2 CLI. Read `v2.md` for the model and authoring guidelines
+and `README.md` for the implemented contract. The Go application and TUI are in
+Git history. There is no TUI or Markdown renderer in v2.
+
+Agents edit specification files directly. Keep the CLI read-only unless the user
+explicitly expands its scope. Preserve usable queries on incomplete repositories;
+report diagnostics, ambiguity, coverage, and traversal boundaries explicitly.
+
 ## Testing
 
-Always run `go test ./...` after any code changes. The test suite covers form building, field categorization, column layout, and apply/result logic.
+After code changes, run `cargo test --locked`. Before finishing, also run
+`cargo fmt --check` and `cargo clippy --locked --all-targets -- -D warnings`.
+Keep CLI examples and format documentation current. Use meaningful integration
+tests for new observable behavior and graph invariants.
 
-## TUI
-
-The TUI uses `bubbletea` v1 with `bubblezone` v1.0.0 for mouse support. Any new panel or interactive element should:
-- Call `zone.NewPrefix()` for unique zone IDs
-- Wrap clickable lines in `zone.Mark(zoneID, content)` in `View()`
-- Handle `tea.MouseMsg` in `Update()` using `zone.Get(id).InBounds(msg)`
-- Tests that use `zone.NewPrefix()` need `zone.NewGlobal()` in `TestMain`
+When working on historical v1 Go code, run `go test ./...` as required by its
+original instructions.
