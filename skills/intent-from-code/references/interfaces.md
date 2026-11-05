@@ -16,6 +16,8 @@ interface or ask the user to supply all its mechanics.
 2. **Trace input to output.** Inspect parsing, validation, normalization, auth checks,
    serialization, error translation, and relevant client expectations. Separate
    internal model fields from values callers can actually send or receive.
+   Record the operation's distinctions in the
+   [compatibility matrix](coverage.md#compatibility-matrix) before drafting it.
 3. **Collect examples and contrary evidence.** Inspect tests, fixtures, documentation,
    clients, and controlled runs. Include missing fields, nulls, invalid types,
    unknown properties, boundary values, errors, and different roles where relevant.
@@ -58,6 +60,36 @@ Do not force every interface into OpenAPI or JSON Schema. A payload schema alone
 does not define command grammar, stdout framing, HTTP status selection, message
 delivery, state transitions, or permissions. Keep those obligations in the relevant
 Requirements and capability actions, and point to the structural contract.
+
+## Define each schema's role and validation entrypoint
+
+For every native or inline schema, state what it describes: accepted requests,
+emitted responses, issued credentials, accepted credentials, persisted records,
+or another explicit boundary. Identify the operation and relevant configuration
+or version. Define separate shapes when their constraints differ; reuse shared
+definitions without conflating their acceptance rules. Issuing a value in one
+canonical form does not prove that other forms are rejected on input.
+
+Distinguish records that must remain representable during migration from records
+that permit successful authentication. Do not tighten a compatibility schema
+merely to encode authentication validity. Keep state-dependent validity and
+authorization rules in the governing behavioral specification when a structural
+schema cannot express them.
+
+Every schema must identify an explicit validation entrypoint: its document root
+when directly applicable, or the exact named definition, JSON Pointer, or native
+format location a consumer must select. For a definition library, identify the
+required named definitions and map each consumer to the applicable definition.
+A library containing definitions must not be presented as a complete operation
+validator. A root that imposes no constraints does not validate a request merely
+because its definitions are valid. Link the native file normally and put native
+pointers in prose, as described below.
+
+In the governing Requirement, state which checks the selected entrypoint covers
+and which behavioral conditions remain outside it. When example-conformance
+checks are available, run them against the actual entrypoint for that role,
+including examples that should be rejected. Meta-validating a schema library
+does not establish payload conformance or authentication validity.
 
 ## Keep one authoritative contract
 

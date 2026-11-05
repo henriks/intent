@@ -5,19 +5,44 @@ Select the areas relevant to the application and record why others are outside
 the agreed boundary. Read evidence first; interview the user about the meaning,
 conflicting cases, and consequential choices it leaves unresolved.
 
-## Coverage record
+## Compatibility matrix
 
-Maintain a compact table outside the entity root when the task spans several
-activities or turns:
+Before drafting an external operation, establish its compatibility matrix in the
+investigation record outside the entity root. Start with the known evidence and
+explicit gaps; extend it during analysis and the interview rather than waiting
+for the whole application to be understood. Reuse an existing coverage record.
 
-| Surface or activity | Evidence inspected | Capability / Requirement IDs | User decisions or open questions | Coverage |
+For each operation, record inputs, outputs, errors, state effects, ordering,
+retries, concurrency, and configuration dependencies. Mark a facet as unknown or
+inapplicable with a reason instead of silently leaving it out. Distinguish
+omitted, null, empty, malformed, unknown, and duplicate values wherever the
+implementation distinguishes them. Include permissive parsing and normalization
+behavior as well as rejection rules.
+
+Use a row per consequential distinction or related set of cases, with enough
+context to identify different outcomes. This compact layout is a starting point;
+equivalent records are fine:
+
+| Operation / case | Observed outcome and evidence | Role / evidence status | Disposition and decision | Target entity / contract and review status |
 | --- | --- | --- | --- | --- |
 
-Use factual labels such as explored, needs interview, drafted, reviewed, or
-explicitly excluded. Track each discovered public surface and material background
-activity. A directory being read or a test passing does not establish coverage.
-Newly discovered behavior extends the inventory rather than disappearing because
-the first proposed capability map omitted it.
+Use the discovery reference's roles and evidence statuses. Each discovered
+distinction must be preserved in the target, intentionally changed by a recorded
+decision, or explicitly excluded with a reason. An exclusion that reduces the
+agreed compatibility boundary needs a scope decision; an irrelevant mechanism
+can be excluded with an explanation of why it constrains no required outcome.
+Keep pending interpretations visibly open until resolved. Deliberately delegated
+choices identify their decision and the constraints every outcome must preserve.
+Do not drop distinctions merely to shorten the specification.
+
+Link rows to authoritative entity IDs and contract locations, rather than copying
+normative obligations into the record. Track each discovered public surface and
+material background activity, including interactions between operations. Use
+factual review states such as explored, needs interview, drafted, and reconciled.
+A directory being read or a test passing does not establish coverage. Newly
+discovered behavior extends the inventory even if the first capability map
+omitted it. The matrix is an investigation and review aid, not a new Intent
+entity type or scenario specification format.
 
 ## Purpose, actors, and state
 
@@ -103,9 +128,37 @@ policies or regulatory obligations absent from the request and evidence.
 Do not manufacture numerical targets where none are established. Surface material
 uncertainty and resolve it through the interview or an explicit scope decision.
 
+## Review rounds
+
+Review each coherent draft, then review complete flows and the combined scope.
+Use successive rounds to challenge the current artifacts from different angles:
+source and contract evidence against the specs, reconstruction from the specs
+alone, and counterexamples involving failures, boundaries, and competing actions.
+Do not limit later rounds to confirming fixes from the first review; keep looking
+for missing obligations and unsupported constraints.
+
+For each material finding, investigate its cause, take unresolved behavioral
+choices back to the user, revise the affected entities and contracts, and
+re-review the changed behavior and its interactions. Repeat as needed. Record
+each round's scope, material findings, disposition, and follow-up review in the
+existing investigation record; a round count alone is not evidence of coverage.
+
+There is no fixed number of sufficient rounds. Before declaring completion, run
+a fresh review against the revised artifacts covering the whole agreed scope.
+It must yield no new material discrepancies, and previous findings must be
+resolved or explicitly delegated or excluded within the agreed boundary. Apply
+the reconstruction test below as part of that review. If new findings appear,
+continue the cycle. If user input or evidence remains unavailable, preserve and
+report the gap rather than treating repeated reviews as a substitute for it.
+
 ## Final reconstruction test
 
-Review each inventory entry against the written files. For the agreed scope:
+Reconcile every compatibility-matrix row against the actual written files. A link
+to an entity alone is insufficient: read its obligations and applicable schema
+entrypoint and confirm the recorded distinction is expressed there, or has an
+accounted-for change or exclusion. Review representative boundary cases, failure
+ordering, overlapping operations, and ambiguous outcomes as well as successful
+flows. For the agreed scope:
 
 1. Every material capability, public contract, and background effect has a home.
 2. Initial state, actions, invariants, compositions, and failure behavior are
@@ -113,14 +166,25 @@ Review each inventory entry against the written files. For the agreed scope:
 3. Exact compatibility details are available without consulting original handlers,
    database tables, or tests. Contract documents cover the relevant operations,
    payloads, success and failure responses, and references. Examples clarify rather
-   than hide missing rules; record which contract checks were actually performed.
+   than hide missing rules. Each schema has a defined role and validation
+   entrypoint; definition libraries are not mistaken for operation validators.
+   Record which contract checks were actually performed.
 4. Observed behavior, intentional deviations, and deliberate implementation freedom
    have been resolved into a coherent target with actual user participation.
 5. Material conflicts and questions are resolved, delegated with constraints, or
    explicitly outside the agreed scope. Unknown behavior is not silently excluded.
 6. Typed relationships and ordinary links are structurally checked where a compatible
    CLI is available, and any unavailable or failing checks are reported accurately.
+7. Review in both directions: the matrix reveals omitted obligations, and each
+   consequential constraint in the written artifacts has contract evidence or an
+   actual decision behind it. Do not require exact serialization bytes, policy
+   formatting, log messages, internal retry counts, or storage quirks unless their
+   compatibility significance is established. Do not generalize a narrow security
+   invariant into a stronger concurrency guarantee without a decision.
 
 If an item fails, continue the relevant investigation or interview branch. Do not
 call the specification complete merely because every known file has been read,
 every interview topic has been mentioned, or graph validation exits successfully.
+Structural validation is necessary when available, but does not establish this
+behavioral reconciliation. Report unresolved rows and substantive departures from
+the earlier accepted baseline when describing the covered scope.

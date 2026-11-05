@@ -10,6 +10,13 @@ behaviorally equivalent application within the agreed scope, without consulting
 the original implementation. This is an interactive discovery workflow, not an
 automatic conversion of code into requirements.
 
+Equivalent results preserve the same agreed external contracts, behavioral
+guarantees, allowed outcomes, exclusions, and explicitly delegated choices.
+Wording, entity decomposition, and file organization may differ. Every
+consequential behavioral difference must be grounded in a contract, selected by
+the user, or visibly unresolved; an unresolved difference prevents claiming
+completion for its affected scope.
+
 ## Required shared guidance
 
 Read and apply the sibling [intent-specs skill](../intent-specs/SKILL.md), including
@@ -33,12 +40,15 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 1. **Establish scope with the user.** Identify the application, version or baseline,
    actors, external boundaries, and required compatibility. Clarify whether the
    target preserves observed behavior or intentionally changes selected behavior.
+   Reconcile existing specifications and recorded decisions before proposing changes.
    Begin useful read-only investigation while unresolved scoping answers arrive.
 2. **Map the application from its boundaries inward.** Inventory commands, APIs,
    UI workflows, incoming and outgoing messages, durable formats, integrations,
    and relevant background activity. Trace representative paths through code and
    tests. Infer candidate contracts where definitions are missing; distinguish
    observed fields and behavior from unconfirmed constraints and user decisions.
+   Before drafting each external operation, establish its compatibility matrix
+   using the coverage reference; extend it as investigation reveals distinctions.
 3. **Propose a behavioral model.** Group coherent activities into candidate
    capabilities, with shared terminology, abstract state, and actions. Identify
    local rules, global invariants, compositions, and environmental assumptions.
@@ -48,18 +58,32 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
    incorporate actual answers, and write the corresponding files as understanding
    develops, including machine-readable interface contracts where useful. Material
    unknowns stay open; do not invent answers to finish the set.
+   Classify consequential observations as contracts, intended guarantees,
+   mechanisms, or suspected defects using the discovery reference. Resolve
+   outcome-changing interpretations with the user; observability alone does not
+   make a mechanism or defect a requirement.
 5. **Review complete flows and cross-cutting rules.** Cover failures, permissions,
    concurrency, recovery, and exact interfaces using the coverage reference. Follow
-   inconsistencies back to their causes and resolve them with the user.
-6. **Check reconstruction sufficiency.** Walk the scope inventory against the
-   written entities. Use queries and validation where helpful, then review the
-   specification without relying on source internals. Resolve material ambiguities
-   or report them as gaps. Declare completion only for the agreed covered scope.
+   inconsistencies back to their causes and resolve them with the user. Repeat
+   investigation, dialogue, revision, and review as findings emerge; one drafting
+   or review pass is not a completion criterion. Re-review the changed obligations
+   and affected interactions after corrections, then review the whole scope.
+6. **Check reconstruction sufficiency.** Reconcile every compatibility-matrix row
+   against the actual written entities and contracts, checking both omitted
+   obligations and invented constraints. Review boundary cases, failure ordering,
+   and overlapping operations. Structural validation does not establish this
+   reconciliation. Resolve material ambiguities or report them as gaps. Declare
+   completion only for the agreed covered scope.
 
 ## Interaction and authority
 
 - The interview is essential. Do not read the code, generate all files, and call
   them accepted without meaningful discussion of the model and material choices.
+- Sustain the dialogue throughout discovery and review. Bring newly exposed
+  choices and counterexamples back to the user, incorporate the answers, and
+  investigate their consequences. An initial interview or a final approval request
+  does not replace that continuing exchange. Keep progressing on independent work
+  while material questions await answers; silence is not agreement.
 - Ask one or a small connected set of questions at a time. Investigate answers
   available in the repository before asking the user to explain code mechanics.
 - An observed behavior, a passing test, or an old document is evidence, not
@@ -79,9 +103,10 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
   folders by default rather than placing every entity at the root.
 - Native interface-contract files or small explicitly labelled schema blocks,
   referenced by their governing Requirements, where the interface warrants them.
-- A compact coverage and decision record outside that root when needed to support
-  the investigation across turns. Keep implementation evidence there, rather than
-  making source paths necessary to understand the normative specification.
+- A compact compatibility matrix, coverage, and decision record outside that root;
+  reuse an existing investigation record where available. Keep implementation
+  evidence there, rather than making source paths necessary to understand the
+  normative specification.
 - A final account of scope covered, external contracts, intentional differences,
   unresolved gaps or delegated choices, and structural validation performed.
 

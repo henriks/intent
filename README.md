@@ -511,11 +511,15 @@ Two reusable skill bundles live in [skills](skills):
 
 Keep both directories together as siblings when distributing or installing them;
 the reconstruction skill explicitly loads the general skill. Its coverage review
-distinguishes accepted intent from source observations, open questions, and
-deliberately flexible implementation choices.
+uses an operation compatibility matrix to reconcile consequential distinctions
+against the written specification, including intentional changes and exclusions.
+It distinguishes accepted intent from source observations, suspected defects,
+open questions, and deliberately flexible implementation choices.
 Its interface guide explains how to infer missing contracts from the application
 and its callers, then express them as native contracts or small inline schemas
-without mistaking observed examples for complete interface definitions.
+without mistaking observed examples for complete interface definitions. Each
+schema identifies its role and validation entrypoint; definition libraries do
+not stand in for complete operation validators.
 
 Example requests:
 

@@ -62,6 +62,30 @@ These are working-note labels, not new entity types or YAML fields. A user can
 decide to preserve an observed contract, replace it, or delegate a choice. Do not
 equate confidence in an observation with agreement that it should be normative.
 
+Separately classify what each consequential observation represents:
+
+| Role | Treatment |
+| --- | --- |
+| External contract | Identify the boundary and compatibility evidence; preserve established commitments unless explicitly revised |
+| Intended behavioral guarantee | Identify the accepted obligation, scope, and assumptions; distinguish it from an inferred intention |
+| Implementation mechanism | Explain the behavior it supports without prescribing the mechanism unless compatibility requires it |
+| Suspected defect | Record evidence and competing interpretations; do not silently preserve or repair it in the target specification |
+
+These roles are independent of evidence status. A mechanism can be observed with
+certainty while its intended guarantee remains open. A suspected defect may also
+affect an established contract; record that conflict rather than forcing a single
+label. Observability alone does not make a mechanism or suspected defect a
+requirement.
+
+When interpretations would produce different replacement behavior, present the
+concrete input or interleaving and its alternative outcomes to the user. Record
+the selected guarantee precisely. Do not strengthen a narrow invariant into a
+broader concurrency or consistency guarantee without an explicit decision. For
+example, retiring an old credential path does not by itself specify which
+overlapping authentication attempts must succeed or fail, or establish
+linearizability across all credential operations. Specify those outcomes only
+when grounded in an accepted contract or resolved through the interview.
+
 Keep source paths, line references, and experiment results in these notes where
 they help audit a finding. The normative specification must stand on its own;
 "behaves like handler X" or "see this test" is not an adequate rule. Existing
@@ -99,6 +123,13 @@ If input is asynchronous, investigate independent paths while waiting. Elapsed
 time is not an answer. If the user cannot answer, retain the gap or negotiate an
 explicit limit to the target scope.
 
+Return to the dialogue as evidence, drafts, and review findings evolve. After an
+answer changes a guarantee, trace its effects on related operations and bring
+back any newly exposed choice with a concrete example. Persist until material
+questions are resolved or the user explicitly defers or limits the work. A
+deferred question remains a gap for its affected scope. Avoid re-asking settled
+questions or inventing questions merely to prolong the interview.
+
 ## Write while understanding develops
 
 After a coherent part of the interview, draft or revise its entities using the
@@ -119,20 +150,29 @@ after intent is accepted, subsequent changes proceed from intent to code.
 
 ## Preserve continuity
 
-For a substantial investigation, keep a compact record outside the specification
-root (normally `specs/`), using
-the repository's established documentation location or a file such as
+Keep the compatibility matrix and a compact investigation record outside the
+specification root (normally `specs/`), using the repository's established
+documentation location or a file such as
 `docs/spec-discovery.md`. Include:
 
 - Agreed scope, baseline, compatibility, and exclusions.
 - The current activity/interface inventory and proposed entity IDs.
+- The [compatibility matrix](coverage.md#compatibility-matrix), including the
+  disposition and target-specification location of consequential distinctions.
 - Evidence for consequential findings and actual interview decisions.
 - Open questions, conflicts, and the current interview focus.
-- Coverage status and validation results, including unavailable tools.
+- Coverage status, review rounds and their material findings, corrections and
+  follow-up checks, and validation results, including unavailable tools.
 
 Reference authoritative entity IDs instead of duplicating their requirements.
 The record supports the process; it is not an extra source of binding policy.
-On resumption, read it and the linked specs before asking resolved questions again.
+On resumption, read it and inspect the current linked specs before asking resolved
+questions again. Existing specifications and actual decision records are inputs
+to reconciliation. Preserve accepted commitments unless explicitly revised.
+Missing specification files do not invalidate recorded decisions: recover their
+commitments into the current artifacts. Historical completion claims do not
+substitute for inspecting those artifacts. Report substantive departures from an
+earlier baseline, including intentional changes and remaining reconciliation gaps.
 
 ## Readiness review
 
