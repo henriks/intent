@@ -30,14 +30,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Open the read-only graph tree and rendered Markdown reader
-    #[command(
-        long_about = "Open the read-only graph tree and rendered Markdown reader.\n\nRoots are grouped by entity type. Expand entries to follow labeled graph relationships. Requires an interactive terminal; --json and --pretty do not apply.\n\nKeys: arrows or j/k move, h/l fold/expand, Tab changes pane, u/d or PageUp/PageDown scroll, ! shows findings, r reloads, q or Ctrl-C quits."
-    )]
-    Browse {
-        /// Use a light background and code theme
-        #[arg(long)]
-        light: bool,
+    /// Serve the read-only web reader on localhost
+    Serve {
+        /// Local HTTP port; 0 chooses an available port
+        #[arg(long, default_value_t = 7331)]
+        port: u16,
     },
     /// List or search entities; metadata-only unless --text or --body is used
     List {
@@ -94,7 +91,7 @@ struct BacklinkArgs {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
-            Self::Browse { .. } => "browse",
+            Self::Serve { .. } => "serve",
             Self::List { .. } => "list",
             Self::Get { .. } => "get",
             Self::Refs(_) => "refs",
@@ -144,7 +141,7 @@ fn run(cli: &Cli) -> (Value, u8) {
     };
     let mut repository = Repository::load(root, cli.command.load_mode());
     let result: Result<(Value, Value, bool), String> = match &cli.command {
-        Command::Browse { .. } => unreachable!("interactive reader dispatched before CLI responses"),
+        Command::Serve { .. } => unreachable!("web server dispatched before CLI responses"),
         Command::List { kind, text, body } => {
             let terms: Vec<String> = text
                 .as_deref()
@@ -277,12 +274,12 @@ fn run(cli: &Cli) -> (Value, u8) {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Command::Browse { light } = cli.command {
+    if let Command::Serve { port } = cli.command {
         if cli.json || cli.pretty {
-            eprintln!("intent browse is interactive and does not support --json or --pretty");
+            eprintln!("intent serve does not support --json or --pretty");
             return ExitCode::from(2);
         }
-        return match intent::browser::run(cli.root.as_deref(), light) {
+        return match intent::web::serve(cli.root.as_deref(), port) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{error}");

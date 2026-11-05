@@ -79,12 +79,14 @@ and any guarantees beyond this successful trace in the governing specification.
 
 ## Tooling boundary
 
-The Intent CLI returns Mermaid source unchanged as part of entity bodies. It
-does not render diagrams, check their syntax, or infer graph edges from them.
-Use an available Mermaid-aware editor or parser for syntax checks when useful;
-report the actual check performed. A successful `intent validate` does not
-establish diagram validity or consistency with prose. Mermaid validation support
-is a separate tooling decision.
+Intent inspection commands return Mermaid source unchanged as part of entity
+bodies. `intent serve` renders diagrams locally with Pele in the web reader,
+keeping source available and showing rendering failures beside it. Labels and
+arrows do not create graph edges. Use a Mermaid-aware editor or parser for
+additional syntax checks when useful and report the actual check performed.
+A successful `intent validate` does not establish diagram validity or consistency
+with prose; validation support remains a separate tooling decision. A successful
+render also does not establish behavioral correctness.
 
 Consult Mermaid's [state diagram](https://mermaid.js.org/syntax/stateDiagram.html),
 [flowchart](https://mermaid.js.org/syntax/flowchart.html), and

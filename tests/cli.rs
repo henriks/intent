@@ -1322,7 +1322,7 @@ fn list_is_the_only_listing_command_and_keeps_filtering_and_body_selection() {
 }
 
 #[test]
-fn browser_requires_a_terminal_and_keeps_help_available_without_one() {
+fn server_help_and_format_errors_work_without_a_terminal_and_browse_is_removed() {
     let project = Project::sample();
     let before = tree(project.directory.path());
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
@@ -1332,19 +1332,19 @@ fn browser_requires_a_terminal_and_keeps_help_available_without_one() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("interactive terminal"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand"));
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
-        .args(["browse", "--json"])
+        .args(["serve", "--json"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     let output = Command::new(env!("CARGO_BIN_EXE_intent"))
-        .args(["browse", "--help"])
+        .args(["serve", "--help"])
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Markdown reader"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("web reader"));
     assert_eq!(before, tree(project.directory.path()));
 }
 

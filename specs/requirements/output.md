@@ -24,6 +24,5 @@ so values cannot introduce additional output rows. Empty results remain visible.
 requires `--json`. Both formats describe the same operation and retain its exit
 status. Failures use the selected format; argument syntax errors remain on stderr.
 JSON is the interface for scripts requiring exact structured fields. Text output
-does not render Markdown or change specification files. The separate `browse`
-command provides an interactive Markdown reader; it requires a terminal and does
-not accept the JSON output flags.
+does not render Markdown or change specification files. The separate `serve`
+command provides a local web reader and does not accept the JSON output flags.

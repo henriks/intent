@@ -147,8 +147,9 @@ Use the [diagram guide](diagrams.md) for scope, authoring, and an example.
 
 Diagrams do not add entity types or typed graph relationships. Put references to
 other specification files in ordinary Markdown outside the fence. The CLI
-preserves diagram source but does not render it, check Mermaid syntax, or extract
-its participants and arrows into the specification graph.
+preserves diagram source in inspection output; the web reader renders diagrams
+and keeps their source available. `intent validate` does not check Mermaid syntax
+or extract participants and arrows into the specification graph.
 
 ## Writing rules
 

@@ -1,13 +1,14 @@
 ---
 id: ASM-stable-input
 type: assumption
-title: Files stay stable during a command when snapshot consistency is required
+title: Files stay stable during a read when snapshot consistency is required
 ---
 
 ## Statement
 
-For an invocation whose result is used as a coherent snapshot, the caller ensures
-that specification files are not concurrently changed during that invocation.
+For an invocation or web refresh whose result is used as a coherent snapshot,
+the caller ensures that specification files are not concurrently changed during
+that read.
 
 ## Basis
 

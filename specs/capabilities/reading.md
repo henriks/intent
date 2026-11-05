@@ -1,26 +1,31 @@
 ---
 id: CAP-reading
 type: capability
-title: Read specifications through a graph tree
+title: Read specifications through a local website
 part_of: [CAP-inspection]
 ---
 
 ## Purpose
 
 Let a person explore specification behavior without knowing the physical file
-layout. The tree is a navigable view of the graph, with a rendered Markdown
-preview of the selected entity. Reading does not author or reorganize files.
+layout. A local website combines hierarchy navigation, graph relationships,
+rendered Markdown, diagrams, and readable contracts. Reading does not author or
+reorganize files.
 
 ## State
 
-The loaded graph, root sections by entity type, expanded graph occurrences,
-selection, pane focus, preview scroll position, and structural findings.
+The loaded graph, root sections by entity type, expanded hierarchy occurrences,
+selected document, search terms, navigation history, and structural findings.
 
 ## Actions
 
 ### Open
 
-`intent browse` opens a terminal reader using the normal root selection rules.
+`intent serve` starts a read-only HTTP server using normal root selection rules.
+Bind to localhost and print its URL. Use port 7331 by default; `--port` selects
+another port and zero selects an available port. Ctrl-C stops the server. The
+reader works with bundled assets, without an external rendering service or CDN.
+
 Root sections are Capabilities, Requirements, and Assumptions, in that order.
 Capabilities without a resolved `part_of` parent and Requirements without a
 resolved `refines` parent are hierarchy roots. Assumptions are roots because they
@@ -33,27 +38,38 @@ into their type's root section. Preserve separate instances for duplicate IDs.
 
 ### Explore
 
-Expand an entity to inspect its incoming and outgoing graph relationships,
-labeling the relation and direction. Composition children and refinements appear
-before other relationships. Shared entities may occur under several branches;
-returning to an entity already in the current branch is a terminal backreference.
-This does not make ordinary reference cycles invalid or infer containment from
-non-hierarchy relationships. Missing, ambiguous, invalid, and file edges remain
-visible as terminal entries rather than being followed.
+Expand sidebar entries to follow composition children and refinements. Shared
+entities may occur under several parents; returning within a branch is a
+backreference. Other incoming and outgoing relationships appear on the selected
+page, labeled by relation and direction. This does not make ordinary reference
+cycles invalid or infer containment from non-hierarchy relationships. Missing,
+ambiguous, and invalid targets remain explicit.
+
+Search entity IDs, titles, paths, and bodies using all supplied terms. Follow
+relationships and local Markdown links to other entities, section fragments,
+and supporting files. List supporting files independently of their references;
+native contracts show backlinks. Only files under the specification root or
+explicitly referenced native files are available, not arbitrary filesystem paths.
 
 ### Read
 
 Selecting an entity shows its identity, type, title, path, typed relationships,
-and rendered Markdown body. Support headings, lists, code, links, and tables.
-Render Mermaid source as a code block, without diagram rendering or validation.
-Sanitize terminal controls in displayed content without modifying source files.
-Distinguish unavailable bodies from empty bodies. Reflow and bound scrolling
-against the actual preview width and height after a resize.
+and rendered Markdown body, with a table of contents. Support headings, lists,
+code, links, and tables. Highlight schema fences and native JSON/YAML contracts.
+Render Mermaid diagrams and preserve their source. Diagram failures show an error
+and source without making the surrounding page unreadable. Rendering does not
+validate diagram semantics, and `intent validate` does not check Mermaid syntax.
+
+Sanitize displayed HTML without modifying source files. Keep original Markdown
+available. Distinguish unavailable bodies from empty bodies and expose structural
+findings. Adapt navigation and document layout to narrow browser windows.
 
 ### Navigate and refresh
 
-Use arrows or j/k to move, h/l to fold and expand, Tab to switch tree/preview
-focus, PageUp/PageDown or u/d to scroll, r to reload files, and q or Ctrl-C to
-quit. A reload updates the graph and invalidates preview caches. Report failed
-reloads while preserving the previous usable view. Opening requires an interactive
-terminal, and terminal settings are restored on exit or errors.
+Browser back and forward preserve navigation. A link to a unique entity ID keeps
+working after its file moves and the graph is refreshed; duplicate IDs preserve
+separate file identities. Refresh rereads files while retaining the selected
+document when possible. Report failures while preserving the previous usable
+snapshot. External edits are picked up through explicit refresh, without a file
+watcher. Loading the reader checks graph structure and local links; full schema
+meta-validation remains the responsibility of `intent validate`.

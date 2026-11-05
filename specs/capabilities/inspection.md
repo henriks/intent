@@ -13,9 +13,10 @@ structural feedback, while the agent edits its source files directly.
 
 [Loading](loading.md) reads entity files. [Querying](querying.md) retrieves their
 content and relationships. [Validation](validation.md) checks structural claims.
-[Reading](reading.md) provides a human-facing graph tree and Markdown preview.
+[Reading](reading.md) provides a local website for browsing the graph, rendered
+Markdown, diagrams, and contracts.
 These are constituent activities rather than a prescribed implementation layout.
-The graph is derived from files on every invocation.
+The graph is derived from files on every invocation and explicit web refresh.
 
 ## Boundary
 

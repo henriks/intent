@@ -7,17 +7,17 @@ description = "Read-only inspection and validation of a Markdown specification g
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
-crossterm = "0.29"
+axum = "0.8.9"
 jsonschema = { version = "0.60.2", default-features = false }
 percent-encoding = "2.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde-saphyr = { version = "2", default-features = false, features = ["deserialize"] }
-ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29", "layout-cache", "underline-color", "unstable-rendered-line-info"] }
-tui-markdown = "0.3.12"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "sync"] }
 
 [dev-dependencies]
 tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
 
 [profile.release]
 lto = "thin"

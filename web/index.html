@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Intent · Specification reader</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <aside id="sidebar" aria-label="Specification navigation">
+    <a class="brand" href="#"><span class="brand-mark">i</span><span>Intent<small id="project-name">Specification reader</small></span></a>
+    <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find a specification…" aria-label="Search specifications"><kbd>/</kbd></label>
+    <nav id="navigation" aria-label="Entities"><p class="muted">Loading specifications…</p></nav>
+    <div class="sidebar-footer"><a href="#view=findings" id="findings-link">Structural findings</a><span>Read only</span></div>
+  </aside>
+  <button id="nav-backdrop" aria-label="Close navigation" hidden></button>
+  <div class="workspace">
+    <header class="topbar">
+      <button id="menu" class="icon-button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+      <nav id="breadcrumbs" aria-label="Breadcrumb">Specification</nav>
+      <button id="refresh" class="quiet-button" title="Reload specification files">↻ <span>Refresh</span></button>
+    </header>
+    <div id="notice" role="alert" hidden></div>
+    <main id="main" tabindex="-1"><div class="empty-state"><p>Opening the specification…</p></div></main>
+  </div>
+</body>
+</html>

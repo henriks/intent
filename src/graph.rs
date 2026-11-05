@@ -607,6 +607,12 @@ impl Repository {
         Ok(json!({"file": store::display_path(&self.root, &canonical), "edges": edges}))
     }
 
+    /// Native targets of explicit Markdown links; presentation paths must never
+    /// be reconstructed for filesystem access.
+    pub(crate) fn referenced_files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.file_incoming.keys()
+    }
+
     pub fn traverse(
         &self,
         root: usize,

@@ -1,4 +1,4 @@
-.PHONY: all build test check fmt clean
+.PHONY: all build test check web test-web fmt clean
 
 all: check test build
 
@@ -11,6 +11,13 @@ test:
 check:
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
+
+# Frontend dependencies and Playwright Chromium must be installed first.
+web:
+	npm --prefix web run build
+
+test-web:
+	npm --prefix web test
 
 fmt:
 	cargo fmt

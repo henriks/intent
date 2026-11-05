@@ -19,6 +19,7 @@ cargo build --release --locked
 ./target/release/intent --help
 ./target/release/intent list
 ./target/release/intent validate
+./target/release/intent serve
 ```
 
 Use `cargo install --path . --locked` to install the `intent` executable.
@@ -102,12 +103,12 @@ Markdown links to them are updated. Folders do not imply semantic relationships.
 ## Commands
 
 Inspection commands return concise plain text by default. Use the global `--json`
-flag for the structured v2 response, with `--pretty` for indentation. `browse`
-opens the interactive graph reader described below.
+flag for the structured v2 response, with `--pretty` for indentation. `serve`
+starts the local web reader described below.
 
 ```sh
 # Read the graph as a person, independently of the file layout.
-intent browse
+intent serve
 
 # List metadata, or search all terms across ID, title, and body.
 intent list
@@ -275,53 +276,48 @@ Root and lookup failures use the selected output format. Both formats preserve
 the same exit codes. Argument syntax errors are reported by the command parser
 on stderr; use `--help` for command syntax.
 
-## Interactive reader
+## Web reader
 
-Run `intent browse` in the project, or `intent --root PATH browse`. The reader is
-read-only and requires an interactive terminal. `--light` selects a light theme;
-`--json` and `--pretty` apply to inspection commands and are rejected by `browse`.
-Startup failures are reported on stderr with exit code 2.
+Run `intent serve` in the project, or `intent --root PATH serve`, and open the
+printed URL. The server binds to `127.0.0.1:7331`; use `--port NUMBER` to choose a
+port, or `--port 0` for an available one. Stop it with Ctrl-C. Startup failures go
+to stderr with exit code 2. `--json` and `--pretty` are inspection output options
+and are rejected by `serve`.
 
-The left pane starts with expanded **Capabilities**, **Requirements**, and
-**Assumptions** sections and collapsed root entities. Capability roots have no
-resolved `part_of` parent; Requirement roots have no resolved `refines` parent;
-Assumptions have no hierarchy parent. Roots sort by title, then ID and source
-path. Empty sections remain visible.
+The sidebar groups hierarchy roots into **Capabilities**, **Requirements**, and
+**Assumptions**, in that order. Capability roots have no resolved `part_of`
+parent; Requirement roots have no resolved `refines` parent; all Assumptions are
+roots. Roots sort by title, then ID and source path. Empty sections remain
+visible. Expand entries to follow composition children and refinements. Shared
+children may appear under several parents; a branch return is a `↩` backreference.
+Invalid hierarchies and duplicate IDs do not hide loaded entities: unreachable
+members are promoted to roots, separate files remain distinct, and findings are
+available from the sidebar.
 
-Expand an entity to follow incoming and outgoing relationships, labeled with
-their direction and type. Composition children and refinements appear first.
-The graph can have shared children and ordinary reference cycles even when valid;
-each branch can show the same entity, and a return within the current branch is a
-terminal `↩` backreference. Non-hierarchy edges do not imply containment. Missing,
-invalid, ambiguous, and file targets remain visible as terminal entries. Invalid
-hierarchies and duplicate IDs do not hide loaded entities: unreachable hierarchy
-members are promoted into their type's root section, with findings available.
+Selecting an entity opens its rendered Markdown, identity, path, table of
+contents, and incoming and outgoing relationships. Relationship cards distinguish
+containment, requirements, assumptions, and ordinary references. Unresolved and
+ambiguous relationships remain explicit. Search matches all terms across entity
+IDs, titles, paths, and bodies. `/` focuses search. Browser back/forward and
+shareable fragment URLs preserve navigation; unique IDs remain stable across
+file moves after refresh. The navigation drawer also works on narrow screens.
 
-The right pane shows selected entity metadata and rendered Markdown, including
-headings, lists, links, syntax-highlighted code, and width-aware tables. Mermaid
-blocks display their source, without diagram rendering or validation. Preview
-layout is cached in memory per selected item and pane width, and scrolling is
-bounded by the actual wrapped height. Terminal controls are removed for display;
-source files and noninteractive responses are unchanged.
+Markdown includes tables, highlighted code and schema fences, and Mermaid diagrams
+rendered locally with [Pele](https://github.com/obsidianmd/pele). Diagram source is
+always available; rendering errors leave the source and surrounding page readable.
+Rendering a diagram does not establish consistency with the specification.
+Local Markdown links open other entities or supporting files, including section
+fragments. Native JSON/YAML contracts are syntax highlighted and show backlinks.
+Files under the specification root and explicitly referenced native files are
+available; arbitrary filesystem paths are rejected. Text files have a 4 MiB
+reader limit, and images an 8 MiB limit. Source Markdown remains available, and
+HTML is sanitized before display. All rendering assets are bundled; no CDN or
+second rendering service is required.
 
-| Key | Action |
-| --- | --- |
-| j/k, Down/Up | Move in the focused pane |
-| h/l, Left/Right | Collapse/select parent or expand the current tree occurrence |
-| Enter, Space | Expand the current occurrence |
-| Tab, Shift-Tab | Switch tree/preview focus |
-| u/d, PageUp/PageDown, b/f | Scroll the focused preview by half a page |
-| g/G, Home/End | First/last row or preview top/bottom |
-| ! | Show/hide structural findings in the preview |
-| r | Reload files and invalidate the preview cache |
-| q, Ctrl-C | Quit and restore terminal settings |
-
-Reloading preserves available selection and expanded occurrences. If the root
-becomes unreadable, the previous snapshot stays visible with a reload error.
-There is no automatic watcher yet; press `r` after external edits. The minimum
-terminal size is 60 columns by 12 rows. The reader checks graph structure and
-local references on load; it does not run contract meta-validation or establish
-prose consistency. Use `intent validate` for the full structural/contract checks.
+The reader is read-only. Use **Refresh** after external edits; there is no file
+watcher. A failed refresh preserves the previous usable snapshot. It checks graph
+structure and local references on load, but does not run contract meta-validation
+or establish prose consistency. Use `intent validate` for contract checks.
 
 ## Markdown references
 
@@ -370,8 +366,9 @@ Reconcile it with the prose, keeping obligations, assumptions, error behavior, a
 open questions explicit. Diagram participants should describe domain roles or
 external boundaries rather than prescribe internal classes, tables, or services.
 
-The CLI returns Mermaid blocks as original Markdown. It does not render them,
-validate Mermaid syntax, or derive graph relationships from labels and arrows.
+Inspection commands return Mermaid blocks as original Markdown. The web reader
+renders them with Pele. `intent validate` does not check Mermaid syntax, and
+diagram labels and arrows do not create graph relationships.
 Put ordinary file links outside the fence so the reference checker can see them.
 See the skill's [diagram guide](skills/intent-specs/references/diagrams.md) for a
 sequence example and authoring guidance. CLI syntax validation remains a separate
@@ -471,25 +468,36 @@ metadata reads and selected-body loading:
   without rendering. Only `validate` checks the collected schema contracts.
 - IDs, paths, outgoing edges, and incoming edges are indexed in memory. Hierarchy
   checks use iterative DFS so deep chains do not depend on call-stack depth.
-- Each invocation rebuilds from files. There is no persistent cache, watcher,
-  background process, or index to synchronize with agent edits.
+- Each invocation rebuilds from files. There is no persistent cache or index to
+  synchronize with agent edits.
+  Inspection commands exit after returning results; `serve` stays running.
 
-The browser retains its loaded graph for the reading session and reparses the
-selected body for display only when the selection, pane width, or loaded graph
-changes. Manual reload rebuilds from the files. The agent-facing inspection
-commands keep their metadata-only and selected-body reading paths.
-
-This adapts ticket's CLI reading techniques, rather than copying its browser's
-long-lived file cache. Body storage is retained once per loaded entity. Queries
-return original Markdown; the interactive browser renders a separate preview.
+The web server retains its loaded graph and entity bodies in memory. The browser
+fetches selected documents, renders them, and caches those responses until
+Refresh rebuilds the snapshot. Native supporting files are read on demand.
+The agent-facing inspection commands retain their metadata-only and selected-body
+reading paths and return original Markdown.
 
 The implementation is split into front matter/file loading (`store`), Markdown
 inspection (`markdown`), graph indexes and checks (`graph`), shared types (`model`),
-the CLI operations (`main`), text/JSON output (`output`), and the interactive
-reader (`browser`). The reader adapts navigation, preview caching, Markdown
-styling, and wrapped-scroll handling from the sibling `ticket-browser` project.
-Its MIT notice is preserved in
-[third-party/ticket-browser-LICENSE](third-party/ticket-browser-LICENSE).
+the CLI operations (`main`), text/JSON output (`output`), and the local server
+(`web`). Browser sources are in `web/src`, with generated assets in `web/dist`.
+The Rust executable embeds those assets, so building and running the reader does
+not require Node.js. To change the frontend:
+
+```sh
+npm --prefix web ci --ignore-scripts
+npm --prefix web run build
+npm --prefix web test
+cargo test --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+Browser tests require Playwright's Chromium (`cd web && npx playwright install chromium`).
+Rebuild the assets before rebuilding Rust, and include the generated `web/dist`
+files with frontend changes. Third-party rendering licenses are bundled in
+[web/dist/licenses.txt](web/dist/licenses.txt) and served at `/assets/licenses.txt`.
 
 ## Agent skills
 

@@ -2,7 +2,7 @@
 id: REQ-input-snapshot
 type: requirement
 title: Qualify results over changing files
-specifies: [CAP-loading, CAP-querying]
+specifies: [CAP-loading, CAP-querying, CAP-reading]
 refines: [REQ-inspection]
 assumes: [ASM-stable-input]
 ---
@@ -16,6 +16,7 @@ lookup explicitly and invite a retry.
 
 ## Rationale
 
-The initial CLI reloads files for each invocation. A disk-backed snapshot protocol
-is unnecessary for this initial read-only tool; callers should finish a revision
-before relying on its validation result.
+Inspection reloads files for each invocation. The web reader loads entity files
+at startup and on explicit refresh; native supporting files are read on demand
+and may reflect more recent edits. These are not atomic multi-file snapshots.
+Callers should finish a revision before relying on its validation result.
