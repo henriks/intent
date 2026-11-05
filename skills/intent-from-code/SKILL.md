@@ -5,8 +5,8 @@ description: Reconstructs an existing application's intended behavior as impleme
 
 # Reconstruct intent from an application
 
-Produce a coherent set of specs from which another implementer could build a
-behaviorally equivalent application within the agreed scope, without consulting
+Produce compact, human-readable specs from which another implementer could build
+a behaviorally equivalent application within the agreed scope, without consulting
 the original implementation. This is an interactive discovery workflow, not an
 automatic conversion of code into requirements.
 
@@ -29,8 +29,9 @@ the dependency is missing. Report a missing dependency before authoring.
 Read [discovery and interview guidance](references/discovery.md) for analysis and
 session management. Use [the coverage review](references/coverage.md) to check that
 the agreed application boundary is specified beyond its happy paths.
-Use the shared [Mermaid guide](../intent-specs/references/diagrams.md) when a
-sequence or other behavioral diagram would help the interview or specification.
+Read the shared [Mermaid guide](../intent-specs/references/diagrams.md) when modeling
+behavior. Use diagrams during the interview and in the delivered specifications,
+especially sequences for interactions and state diagrams for lifecycles.
 When identifying external interfaces, read
 [interface discovery and contracts](references/interfaces.md) for inferring
 missing definitions and producing OpenAPI, JSON Schema, or other suitable contracts.
@@ -52,12 +53,15 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 3. **Propose a behavioral model.** Group coherent activities into candidate
    capabilities, with shared terminology, abstract state, and actions. Identify
    local rules, global invariants, compositions, and environmental assumptions.
-   Use the source as evidence without copying its component decomposition.
+   Sketch nontrivial interactions and lifecycles for discussion. Use the source as
+   evidence without copying its component decomposition.
 4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
    at a time. Bring concrete findings and counterexamples, ask focused questions,
    incorporate actual answers, and write the corresponding files as understanding
    develops, including machine-readable interface contracts where useful. Material
    unknowns stay open; do not invent answers to finish the set.
+   Walk through diagrams with the user and refine them alongside compact text.
+   Weave governing Requirement links into the relevant capability explanations.
    Classify consequential observations as contracts, intended guarantees,
    mechanisms, or suspected defects using the discovery reference. Resolve
    outcome-changing interpretations with the user; observability alone does not
@@ -71,7 +75,8 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 6. **Check reconstruction sufficiency.** Reconcile every compatibility-matrix row
    against the actual written entities and contracts, checking both omitted
    obligations and invented constraints. Review boundary cases, failure ordering,
-   and overlapping operations. Structural validation does not establish this
+   and overlapping operations. Review human readability too: focused diagrams,
+   compact text, and contextual links. Structural validation does not establish this
    reconciliation. Resolve material ambiguities or report them as gaps. Declare
    completion only for the agreed covered scope.
 

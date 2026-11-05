@@ -1,6 +1,10 @@
 # Mermaid diagrams in specifications
 
-Use a diagram when it helps the user and agent understand or challenge behavior.
+Human readability is a specification deliverable. Default to diagrams for
+nontrivial interactions, lifecycles, and decisions, rather than waiting for the
+user to request them. Skip diagrams that add less clarity than compact text;
+there is no diagram quota or requirement for one in every entity.
+
 Store the editable source in a closed `mermaid` fence in the owning entity's
 Markdown body. Keep local lifecycle views with the Capability, and views of
 cross-capability interactions with their governing Requirement. Avoid a separate
@@ -24,6 +28,12 @@ value in a Capability's abstract state.
 
 ## Author and review
 
+- During drafting, identify the flows, lifecycle transitions, or decisions a reader
+  would otherwise have to assemble from several paragraphs or files. Give those
+  a focused visual explanation; put an overview before detailed rules when useful.
+- Introduce each diagram with a short statement of what it explains. Use concise
+  labels and keep participants and branches readable. Split crowded diagrams;
+  avoid restating every arrow in prose.
 - Name participants with the specification's actors, capabilities, and external
   systems. Use their established action names and terminology. Put ordinary
   Markdown links to the relevant entity files outside the fence; labels and arrows
@@ -50,6 +60,11 @@ participants and messages with the user, challenge the happy path with a failure
 or competing action, and capture the agreed general rules in the owning entities.
 Observed implementation calls are evidence, not automatically required messages
 in the intended interaction.
+
+Before finishing, review the set for missing visual explanations as well as
+incorrect diagrams. Follow the diagrams and surrounding links as a human reader;
+if the web reader is available, inspect the rendered result for crowding and
+unreadable labels. Preserve precise guarantees in compact text alongside the view.
 
 ## Example
 

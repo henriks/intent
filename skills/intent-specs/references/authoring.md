@@ -104,6 +104,13 @@ Use relative, single-line inline links such as
 file references, not typed claims. IDs in relationship fields and paths in explanatory links serve
 different purposes. Update path links when moving files; keep IDs stable.
 
+By default, link each Requirement that directly `specifies` a Capability from that
+Capability's body. Weave links into brief prose where the rule matters: beside an
+action, state constraint, or purpose. Place broad rules in a short overview.
+Explain the connection rather than adding a bare list of IDs or copying the rule.
+Keep `specifies` on the Requirement; these are ordinary reading links, not inverse
+typed metadata. This is authoring guidance, not a validation invariant.
+
 Prefer a file link unless a section makes the reference meaningfully more
 precise. An optional `#grant` fragment can identify a plain `## Grant` heading.
 The utility lowercases heading text, preserves alphanumeric characters, `_`, and
@@ -139,10 +146,11 @@ semantic review and resolution of material uncertainties with the user.
 
 ## Diagrams
 
-Use closed `mermaid` fences in entity bodies when a visual explanation helps.
-Sequence diagrams are especially useful for interactions across capabilities;
-state diagrams can clarify a lifecycle, and flowcharts can clarify branching.
-Keep the diagram with the behavior it describes and reconcile it with the prose.
+Actively look for behavior a person would grasp faster visually. Default to a
+focused diagram for nontrivial interactions, lifecycles, or branching behavior;
+skip it when compact text is clearer. Use sequence diagrams for interactions,
+state diagrams for lifecycles, and flowcharts for decisions. Place closed
+`mermaid` fences beside the explanation they support and reconcile both together.
 Use the [diagram guide](diagrams.md) for scope, authoring, and an example.
 
 Diagrams do not add entity types or typed graph relationships. Put references to
@@ -152,6 +160,12 @@ and keeps their source available. `intent validate` does not check Mermaid synta
 or extract participants and arrows into the specification graph.
 
 ## Writing rules
+
+Prefer compact text over long-form prose: short paragraphs, precise action
+descriptions, and lists or tables for parallel facts. Lead with purpose and the
+behavior a reader needs to understand. Use diagrams to make structure visible;
+keep exact conditions, guarantees, and errors explicit. Avoid repeating the same
+explanation in an overview, diagram caption, and rule.
 
 1. **Give capabilities a coherent purpose and local behavior.** Describe the
    benefit and the activity that provides it. A reader should understand the
@@ -244,6 +258,9 @@ accepted, declined, or withdrawn. Initially there are no invitations.
 An actor matching the recipient can accept an open invitation. It becomes
 accepted and returns the recipient and target. Other invitations are unchanged.
 A closed invitation cannot be newly accepted.
+
+For project invitations, [admission](../requirements/admission.md) defines how
+acceptance leads to membership.
 ```
 
 `specs/capabilities/membership.md`:
@@ -269,6 +286,9 @@ A set of person-project memberships, initially empty.
 
 Given a person and project identity, ensure their membership exists. Repeating
 the operation has no additional effect. Other memberships are unchanged.
+
+[Invitation admission](../requirements/admission.md) governs when accepting a
+project invitation must grant membership.
 ```
 
 `specs/requirements/admission.md`:
@@ -303,3 +323,7 @@ and that a fresh implementer can identify initial state, actions, invariants,
 external interfaces, failure behavior, and implementation freedom for the agreed
 scope. Identify coverage limits and unresolved choices explicitly. Structural
 validation can establish graph integrity, not these semantic conclusions.
+
+Read once as a person new to the application: can they follow purpose, diagrams,
+actions, and linked Requirements without reconstructing the graph? Check for
+missing visual explanations and contextual links, and shorten repetitive prose.

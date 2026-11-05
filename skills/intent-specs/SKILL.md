@@ -6,7 +6,8 @@ description: Authors, revises, reviews, and navigates Intent v2 specifications e
 # Intent specifications
 
 Develop a coherent specification from which another implementer can reproduce
-the agreed software behavior. Intent leads implementation. An implementation
+the agreed software behavior and a person can readily understand it. Prefer compact
+text to long-form prose. Intent leads implementation. An implementation
 discovery can reveal a missing decision, but does not authorize changing intent
 to match accidental behavior.
 
@@ -17,8 +18,9 @@ to match accidental behavior.
 - When graph navigation or checking would help, read
   [the CLI guide](references/cli.md). Direct file reading and editing remain the
   normal authoring tools; using the CLI is not a prerequisite for every edit.
-- When a diagram would clarify interactions, state, or decisions, use
-  [the Mermaid guide](references/diagrams.md), primarily for sequence diagrams.
+- When drafting behavior, read [the Mermaid guide](references/diagrams.md).
+  Actively use diagrams to explain interactions, lifecycles, and decisions;
+  sequence diagrams are the default view for interactions.
 - For interactive reconstruction from an existing application, use the companion
   `intent-from-code` skill. This skill supplies its shared authoring contract.
 
@@ -31,7 +33,8 @@ to match accidental behavior.
    user needs no extra confirmation.
 3. Describe capabilities through purpose, abstract state, and actions. Express
    independently addressable obligations as Requirements and environmental
-   reliance as Assumptions. Keep interaction requirements explicit.
+   reliance as Assumptions. Keep interaction obligations explicit. Link governing
+   Requirements from capability prose. Use focused diagrams for nontrivial behavior.
 4. Place new entities in the shared guide's type folders (`capabilities/`,
    `requirements/`, `assumptions/`) under the specification root. Edit the smallest
    coherent set of text files, including affected links,
@@ -41,8 +44,9 @@ to match accidental behavior.
    require reconstructing the graph manually. After a coherent batch of edits,
    run structural validation when a compatible CLI is available.
 6. Review the meaning separately: general rules, representative examples,
-   counterexamples, external contracts, and unresolved choices. Report scope,
-   what was written, validation performed, and material remaining gaps.
+   counterexamples, external contracts, and unresolved choices. Also review the
+   human reading path: compact explanations, useful diagrams, and contextual links.
+   Report scope, what was written, validation performed, and material remaining gaps.
 
 ## Essential boundaries
 

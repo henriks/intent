@@ -354,7 +354,9 @@ reading its headings, without adding it to the specification graph.
 
 ## Mermaid diagrams
 
-Entity bodies may contain closed `mermaid` fences. Prefer sequence diagrams for
+Author for human readers with compact text and focused diagrams. Default to a
+diagram for nontrivial interactions, lifecycles, or decisions; skip it when compact
+text is clearer. Use closed `mermaid` fences. Prefer sequence diagrams for
 interactions between actors and capabilities; state diagrams, flowcharts, and
 other views can clarify lifecycles, decisions, or domain relationships. Keep each
 diagram with the behavior it describes and use the specification's terminology.
