@@ -1,3 +1,4 @@
+pub mod browser;
 pub mod contracts;
 pub mod graph;
 pub mod markdown;

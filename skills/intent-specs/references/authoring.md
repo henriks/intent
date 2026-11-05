@@ -3,22 +3,35 @@
 ## Files and identity
 
 Use `specs/` for a new specification, or follow the project's agreed existing root.
-Start with one Markdown file per entity directly under that root. Prefer
-descriptive lowercase filenames with hyphens where needed, such as `membership.md`
-or `invitation-admission.md`. Add subject-area folders when they improve browsing;
-the `type` field already classifies entities, so separate type folders are not
-required. Preserve a useful existing layout unless reorganizing it is in scope.
+Place one Markdown file per entity in a shallow folder for its type:
+`capabilities/`, `requirements/`, or `assumptions/`. Keep native interface files
+in `contracts/` unless an established shared contract location is more useful.
+Prefer descriptive lowercase filenames with hyphens where needed, such as
+`membership.md` or `invitation-admission.md`.
 
 For example:
 
 ```text
 specs/
-  membership.md
-  invitations.md
-  invitation-admission.md
+  capabilities/
+    invitations.md
+    membership.md
+  requirements/
+    invitation-expiry.md
+    membership-consent.md
+    invitation-admission.md
+  assumptions/
+    authenticated-identity.md
   contracts/
     invitation.schema.json
 ```
+
+Use this layout by default when creating specifications. Add subject subfolders
+when a type folder spans distinct areas, such as `requirements/billing/`. Respect
+an explicitly agreed existing layout; do not reorganize unrelated files as a
+side effect of an edit. When moving files, update relative links and preserve IDs.
+Folders help people browse; front matter remains authoritative, and the CLI does
+not require a folder to match an entity's type or infer graph edges from folders.
 
 Each entity file has leading YAML front matter. Its ID is canonical and stable
 across title and path changes; a filename need not include the ID or its type
@@ -87,8 +100,8 @@ conditions, and consequences; the links do not imply sequencing or atomicity.
 ## Ordinary references
 
 Use relative, single-line inline links such as
-`[Membership](membership.md)`. These are file references, not
-typed claims. IDs in relationship fields and paths in explanatory links serve
+`[Membership](../capabilities/membership.md)` from a Requirement file. These are
+file references, not typed claims. IDs in relationship fields and paths in explanatory links serve
 different purposes. Update path links when moving files; keep IDs stable.
 
 Prefer a file link unless a section makes the reference meaningfully more
@@ -205,7 +218,7 @@ state and recovery guarantees when they matter, without prescribing storage.
 The following two capabilities have local meaning independent of their
 application-specific composition.
 
-`specs/invitations.md`:
+`specs/capabilities/invitations.md`:
 
 ```markdown
 ---
@@ -232,7 +245,7 @@ accepted and returns the recipient and target. Other invitations are unchanged.
 A closed invitation cannot be newly accepted.
 ```
 
-`specs/membership.md`:
+`specs/capabilities/membership.md`:
 
 ```markdown
 ---
@@ -257,7 +270,7 @@ Given a person and project identity, ensure their membership exists. Repeating
 the operation has no additional effect. Other memberships are unchanged.
 ```
 
-`specs/admission.md`:
+`specs/requirements/admission.md`:
 
 ```markdown
 ---
@@ -271,7 +284,7 @@ specifies: [CAP-invitations, CAP-membership]
 
 For invitations whose targets are projects, a successful acceptance must grant
 the returned recipient membership in the target project through
-[Membership's Grant action](membership.md#grant).
+[Membership's Grant action](../capabilities/membership.md#grant).
 
 ## Open questions
 

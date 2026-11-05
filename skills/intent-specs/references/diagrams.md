@@ -53,8 +53,9 @@ in the intended interaction.
 
 ## Example
 
-In `specs/admission.md`, use `[Invitations](invitations.md)` and
-`[Membership](membership.md)` in the surrounding prose. The following is an
+In `specs/requirements/admission.md`, use
+`[Invitations](../capabilities/invitations.md)` and
+`[Membership](../capabilities/membership.md)` in the surrounding prose. This is an
 illustrative successful interaction after acceptance and grant both succeed;
 it does not decide the partial-failure or atomicity policy:
 

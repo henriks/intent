@@ -30,6 +30,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Open the read-only graph tree and rendered Markdown reader
+    #[command(
+        long_about = "Open the read-only graph tree and rendered Markdown reader.\n\nRoots are grouped by entity type. Expand entries to follow labeled graph relationships. Requires an interactive terminal; --json and --pretty do not apply.\n\nKeys: arrows or j/k move, h/l fold/expand, Tab changes pane, u/d or PageUp/PageDown scroll, ! shows findings, r reloads, q or Ctrl-C quits."
+    )]
+    Browse {
+        /// Use a light background and code theme
+        #[arg(long)]
+        light: bool,
+    },
     /// List or search entities; metadata-only unless --text or --body is used
     List {
         #[arg(long = "type", value_enum)]
@@ -85,6 +94,7 @@ struct BacklinkArgs {
 impl Command {
     fn name(&self) -> &'static str {
         match self {
+            Self::Browse { .. } => "browse",
             Self::List { .. } => "list",
             Self::Get { .. } => "get",
             Self::Refs(_) => "refs",
@@ -134,6 +144,7 @@ fn run(cli: &Cli) -> (Value, u8) {
     };
     let mut repository = Repository::load(root, cli.command.load_mode());
     let result: Result<(Value, Value, bool), String> = match &cli.command {
+        Command::Browse { .. } => unreachable!("interactive reader dispatched before CLI responses"),
         Command::List { kind, text, body } => {
             let terms: Vec<String> = text
                 .as_deref()
@@ -266,6 +277,19 @@ fn run(cli: &Cli) -> (Value, u8) {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Command::Browse { light } = cli.command {
+        if cli.json || cli.pretty {
+            eprintln!("intent browse is interactive and does not support --json or --pretty");
+            return ExitCode::from(2);
+        }
+        return match intent::browser::run(cli.root.as_deref(), light) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let (response, exit) = run(&cli);
     let stdout = io::stdout();
     let mut output = stdout.lock();

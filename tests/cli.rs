@@ -1322,6 +1322,33 @@ fn list_is_the_only_listing_command_and_keeps_filtering_and_body_selection() {
 }
 
 #[test]
+fn browser_requires_a_terminal_and_keeps_help_available_without_one() {
+    let project = Project::sample();
+    let before = tree(project.directory.path());
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .current_dir(project.directory.path())
+        .arg("browse")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("interactive terminal"));
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .args(["browse", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let output = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .args(["browse", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Markdown reader"));
+    assert_eq!(before, tree(project.directory.path()));
+}
+
+#[test]
 fn file_backlinks_match_resolved_paths_not_link_spellings_or_basenames() {
     let project = Project::sample();
     project.file("contracts/invitation.schema.json", r#"{"type":42}"#);

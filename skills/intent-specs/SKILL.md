@@ -32,7 +32,9 @@ to match accidental behavior.
 3. Describe capabilities through purpose, abstract state, and actions. Express
    independently addressable obligations as Requirements and environmental
    reliance as Assumptions. Keep interaction requirements explicit.
-4. Edit the smallest coherent set of text files, including affected links,
+4. Place new entities in the shared guide's type folders (`capabilities/`,
+   `requirements/`, `assumptions/`) under the specification root. Edit the smallest
+   coherent set of text files, including affected links,
    refinements, assumptions, and rationale. Keep the current system consistent;
    Git records the sequence of changes.
 5. Use queries when discovering references or reviewing impact would otherwise

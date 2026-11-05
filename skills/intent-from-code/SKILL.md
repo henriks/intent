@@ -73,8 +73,10 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 
 ## Deliverables
 
-- Capability, Requirement, and Assumption files in the agreed specification root,
-  normally `specs/`, following the shared layout and filename guidance.
+- Capability, Requirement, and Assumption files under the agreed specification
+  root, normally in `specs/capabilities/`, `specs/requirements/`, and
+  `specs/assumptions/`, following the shared filename guidance. Use these type
+  folders by default rather than placing every entity at the root.
 - Native interface-contract files or small explicitly labelled schema blocks,
   referenced by their governing Requirements, where the interface warrants them.
 - A compact coverage and decision record outside that root when needed to support

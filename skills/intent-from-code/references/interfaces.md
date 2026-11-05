@@ -87,8 +87,8 @@ files needed to understand the contract without the original source tree.
 
 The governing Requirement identifies the operation, applicable request/response
 or message, and the contract's role. Link to a native contract as an ordinary file,
-for example `[Request shape](contracts/create.schema.json)` from a requirement
-directly under `specs/`. Name an OpenAPI
+for example `[Request shape](../contracts/create.schema.json)` from a requirement
+in `specs/requirements/`. Name an OpenAPI
 `operationId` or a JSON Pointer in prose when useful. Do not append JSON Pointer
 fragments to non-Markdown file links: the current graph link checker interprets
 fragments as Markdown section references. Native schema `$ref` pointers still use

@@ -25,22 +25,28 @@ Use `cargo install --path . --locked` to install the `intent` executable.
 
 ## Specification format
 
-Use `specs/` for new specifications. Start with one entity per Markdown file
-directly under it, using descriptive lowercase filenames with hyphens as needed.
-For example:
+Use `specs/` for new specifications, with one entity per Markdown file in a shallow
+folder for its type. Use descriptive lowercase filenames with hyphens as needed:
 
 ```text
 specs/
-  membership.md
-  invitations.md
-  invitation-admission.md
+  capabilities/
+    invitations.md
+    membership.md
+  requirements/
+    invitation-expiry.md
+    membership-consent.md
+    invitation-admission.md
+  assumptions/
+    authenticated-identity.md
   contracts/
     invitation.schema.json
 ```
 
-Add folders for related subject matter when the set grows. Entity types come
-from front matter, so folders for capabilities, requirements, or assumptions are
-optional. Existing projects can keep their agreed root and useful layout. The
+This is the default authoring layout. Add subject subfolders when useful, such as
+`requirements/billing/`. Front matter remains authoritative; folder names do not
+determine entity types or graph relationships and are not enforced by validation.
+Existing projects can keep an explicitly agreed root and useful layout. The
 CLI discovers `specs/` automatically; use `--root` or `INTENT_ROOT` to select a
 different directory. See [root discovery](#root-discovery).
 
@@ -62,7 +68,7 @@ refines:
 ## Statement
 
 Accepting an invitation grants membership in its target project through
-[Membership's Grant action](membership.md#grant).
+[Membership's Grant action](../capabilities/membership.md#grant).
 ```
 
 The example is schematic: all referenced entities must also exist. There are three
@@ -95,11 +101,14 @@ Markdown links to them are updated. Folders do not imply semantic relationships.
 
 ## Commands
 
-Commands return concise plain text by default. Use the global `--json` flag for
-the structured v2 response, with `--pretty` for indentation. Neither a Markdown
-renderer nor a TUI is included.
+Inspection commands return concise plain text by default. Use the global `--json`
+flag for the structured v2 response, with `--pretty` for indentation. `browse`
+opens the interactive graph reader described below.
 
 ```sh
+# Read the graph as a person, independently of the file layout.
+intent browse
+
 # List metadata, or search all terms across ID, title, and body.
 intent list
 intent list --type requirement
@@ -200,7 +209,7 @@ For example, a successful validation response can be:
 ```text
 Root: /project/specs
 Scope: validate
-Valid: 12 entities, 24 edges, 0 schema sources (12/12 entity files loaded)
+Valid: 13 entities, 26 edges, 0 schema sources (13/13 entity files loaded)
 Checked: metadata, typed relationships, local links, JSON Schema declarations
 Unchecked: prose consistency, application $ref, payloads, OpenAPI
 ```
@@ -266,9 +275,57 @@ Root and lookup failures use the selected output format. Both formats preserve
 the same exit codes. Argument syntax errors are reported by the command parser
 on stderr; use `--help` for command syntax.
 
+## Interactive reader
+
+Run `intent browse` in the project, or `intent --root PATH browse`. The reader is
+read-only and requires an interactive terminal. `--light` selects a light theme;
+`--json` and `--pretty` apply to inspection commands and are rejected by `browse`.
+Startup failures are reported on stderr with exit code 2.
+
+The left pane starts with expanded **Capabilities**, **Requirements**, and
+**Assumptions** sections and collapsed root entities. Capability roots have no
+resolved `part_of` parent; Requirement roots have no resolved `refines` parent;
+Assumptions have no hierarchy parent. Roots sort by title, then ID and source
+path. Empty sections remain visible.
+
+Expand an entity to follow incoming and outgoing relationships, labeled with
+their direction and type. Composition children and refinements appear first.
+The graph can have shared children and ordinary reference cycles even when valid;
+each branch can show the same entity, and a return within the current branch is a
+terminal `↩` backreference. Non-hierarchy edges do not imply containment. Missing,
+invalid, ambiguous, and file targets remain visible as terminal entries. Invalid
+hierarchies and duplicate IDs do not hide loaded entities: unreachable hierarchy
+members are promoted into their type's root section, with findings available.
+
+The right pane shows selected entity metadata and rendered Markdown, including
+headings, lists, links, syntax-highlighted code, and width-aware tables. Mermaid
+blocks display their source, without diagram rendering or validation. Preview
+layout is cached in memory per selected item and pane width, and scrolling is
+bounded by the actual wrapped height. Terminal controls are removed for display;
+source files and noninteractive responses are unchanged.
+
+| Key | Action |
+| --- | --- |
+| j/k, Down/Up | Move in the focused pane |
+| h/l, Left/Right | Collapse/select parent or expand the current tree occurrence |
+| Enter, Space | Expand the current occurrence |
+| Tab, Shift-Tab | Switch tree/preview focus |
+| u/d, PageUp/PageDown, b/f | Scroll the focused preview by half a page |
+| g/G, Home/End | First/last row or preview top/bottom |
+| ! | Show/hide structural findings in the preview |
+| r | Reload files and invalidate the preview cache |
+| q, Ctrl-C | Quit and restore terminal settings |
+
+Reloading preserves available selection and expanded occurrences. If the root
+becomes unreadable, the previous snapshot stays visible with a reload error.
+There is no automatic watcher yet; press `r` after external edits. The minimum
+terminal size is 60 columns by 12 rows. The reader checks graph structure and
+local references on load; it does not run contract meta-validation or establish
+prose consistency. Use `intent validate` for the full structural/contract checks.
+
 ## Markdown references
 
-The CLI uses a small scanner for single-line `[label](destination)` links and
+The graph reference checker uses a small scanner for single-line `[label](destination)` links and
 plain ATX headings (`# Heading` through `###### Heading`); it does not parse or
 render general Markdown. Fenced and indented code, single-line backtick spans,
 and image destinations do not create reference edges. Reference-style links and
@@ -360,7 +417,8 @@ Embedded schemas use closed fences explicitly labelled `json-schema` or
 
 Ordinary `json` and `yaml` fences remain examples rather than schema declarations.
 Schema blocks within a longer enclosing example fence are ignored. Tagged schema
-blocks must have closing fences. No general Markdown parser or renderer is used.
+blocks must have closing fences. Contract/reference inspection uses the small
+scanner; the browser's Markdown renderer is separate from validation.
 
 The bundled `jsonschema` library checks contract keyword shapes against embedded
 meta-schemas for Drafts 4, 6, 7, 2019-09, and 2020-12. Declare the dialect through
@@ -416,13 +474,22 @@ metadata reads and selected-body loading:
 - Each invocation rebuilds from files. There is no persistent cache, watcher,
   background process, or index to synchronize with agent edits.
 
+The browser retains its loaded graph for the reading session and reparses the
+selected body for display only when the selection, pane width, or loaded graph
+changes. Manual reload rebuilds from the files. The agent-facing inspection
+commands keep their metadata-only and selected-body reading paths.
+
 This adapts ticket's CLI reading techniques, rather than copying its browser's
 long-lived file cache. Body storage is retained once per loaded entity. Queries
-return original Markdown rather than a rendered representation.
+return original Markdown; the interactive browser renders a separate preview.
 
 The implementation is split into front matter/file loading (`store`), Markdown
 inspection (`markdown`), graph indexes and checks (`graph`), shared types (`model`),
-the CLI operations (`main`), and text/JSON output (`output`).
+the CLI operations (`main`), text/JSON output (`output`), and the interactive
+reader (`browser`). The reader adapts navigation, preview caching, Markdown
+styling, and wrapped-scroll handling from the sibling `ticket-browser` project.
+Its MIT notice is preserved in
+[third-party/ticket-browser-LICENSE](third-party/ticket-browser-LICENSE).
 
 ## Agent skills
 

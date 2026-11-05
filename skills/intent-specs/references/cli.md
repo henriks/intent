@@ -21,6 +21,9 @@ Use `--root specs` explicitly when useful, or select another directory with
 `--root` or `INTENT_ROOT`. An established root can use any directory name.
 
 ```sh
+# A person can read the graph and Markdown through the terminal reader.
+intent --root specs browse
+
 # Find relevant entities. Every text term must match ID, title, or body.
 intent --root specs list --type capability
 intent --root specs list --text "invitation recipient"
@@ -66,8 +69,12 @@ of edits. There is no need to run every command for every edit.
 
 Metadata queries and typed-only edge queries avoid loading all bodies. Add
 `--body` to `list` when full text is needed in the result. `get` includes the
-original body. Traversal includes bodies for reached entities. The CLI does not
-render Markdown or edit any files.
+original body. Traversal includes bodies for reached entities. These inspection
+commands return original Markdown and do not edit files. `browse` separately
+provides a read-only terminal tree and rendered Markdown preview for a person.
+It groups hierarchy roots by entity type, follows labeled relationships, and
+marks branch returns as backreferences. Press `r` after external edits and `!` to
+inspect findings. It requires a terminal and does not accept `--json` or `--pretty`.
 
 Mermaid blocks are returned as original body text. Their contents do not create
 graph edges, and validation does not check Mermaid syntax or diagram semantics.

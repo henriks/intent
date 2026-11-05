@@ -14,8 +14,8 @@ use std::{
 
 pub struct GraphEdge {
     pub edge: Edge,
-    source: usize,
-    target: Option<usize>,
+    pub(crate) source: usize,
+    pub(crate) target: Option<usize>,
 }
 
 pub struct Repository {

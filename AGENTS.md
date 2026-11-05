@@ -4,7 +4,7 @@ This project uses a CLI ticket system for task management. Run `tk help` when yo
 
 This branch is the Rust v2 CLI. Read `v2.md` for the model and authoring guidelines
 and `README.md` for the implemented contract. The Go application and TUI are in
-Git history. There is no TUI or Markdown renderer in v2.
+Git history. V2 includes a read-only graph browser with a Markdown preview.
 
 Agents edit specification files directly. Keep the CLI read-only unless the user
 explicitly expands its scope. Preserve usable queries on incomplete repositories;
