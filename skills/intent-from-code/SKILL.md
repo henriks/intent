@@ -5,6 +5,12 @@ description: Reconstructs an existing application's intended behavior as impleme
 
 # Reconstruct intent from an application
 
+Reconstruction bootstraps a living specification. Write the specification entry
+page and entities as current product intent, not as a reconstruction report. Keep
+baseline provenance, review milestones, and readiness assessments outside the
+specification root. Subsequent development revises the canonical specification
+before implementation.
+
 Produce compact, human-readable specs from which another implementer could build
 a behaviorally equivalent application within the agreed scope, without consulting
 the original implementation. This is an interactive discovery workflow, not an
@@ -91,10 +97,14 @@ observations remain useful discovery tools.
    and overlapping operations. Review narrative flow from the entry page: purpose,
    introduced terms, how capabilities fit together, and links that explain their
    context. Read the Markdown; this is not a browser appearance review.
-   Structural validation does not establish this
-   reconciliation. Prefer a fresh-context reader given only the intended handoff
-   artifacts. Resolve material ambiguities or report them as gaps. Qualify readiness
-   by the evidence actually obtained and the agreed covered scope.
+   Structural validation does not establish this reconciliation. Resolve material
+   ambiguities or report them as gaps before the independent check.
+7. **Run the independent reconstruction completion gate.** After reconciling the
+   draft, perform the [mandatory fresh-context check](references/coverage.md#mandatory-independent-reconstruction-check).
+   Do not claim reconstruction sufficiency until it has run and its material
+   findings are resolved. If it cannot run, report **reviewed specification
+   candidate**, identify the missing check, and keep the gate visibly unmet.
+   Author self-review or passing structural checks cannot substitute for it.
 
 ## Interaction and authority
 
@@ -137,6 +147,8 @@ observations remain useful discovery tools.
   unresolved gaps or delegated choices, and checks performed. Distinguish document
   review, observations of the existing application, and independent reconstruction
   evidence; report unperformed checks rather than implying practical readiness.
+- The independent check's artifact revision, reviewer/context, task, findings,
+  comparison with agreed intent, and resolutions in the investigation record.
 
 Do not implement the replacement or refactor the original as part of this skill
 unless the user also requests that work.

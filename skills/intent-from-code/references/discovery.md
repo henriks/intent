@@ -155,6 +155,10 @@ questions or inventing questions merely to prolong the interview.
 
 ## Write while understanding develops
 
+Write the entry page and entities as the application's current intended behavior.
+Keep reconstruction provenance, review milestones, and readiness assessments in
+the investigation record outside the specification root.
+
 After a coherent part of the interview, draft or revise its entities using the
 base skill. Do not wait for every question in the application to be answered
 before making the understanding inspectable. Conversely, do not create a complete
@@ -167,9 +171,9 @@ external names, values, and structures where compatibility requires them.
 
 When behavior is accidental or contradictory, bring it to the user. The source
 need not become the target specification in every detail. Record intentional
-differences explicitly so a replacement implementer knows which behavior to omit
-or change. Distinguish this initial reconstruction from future development:
-after intent is accepted, subsequent changes proceed from intent to code.
+differences from the baseline in the investigation record; write the agreed target
+behavior directly in the canonical entities. Reconstruction bootstraps that living
+specification. Subsequent development revises accepted intent before changing code.
 
 ## Preserve continuity
 
@@ -219,5 +223,8 @@ of exhaustive correctness for every conceivable environment.
 Report evidence separately: structural consistency, source-based characterization,
 actual execution against the original, and fresh-context reconstruction review.
 State the scope and limits of each, including unavailable or unperformed checks.
-Use a qualified label such as "reviewed specification candidate" when appropriate;
-case counts and repeated author reviews alone do not establish practical readiness.
+The [independent reconstruction completion gate](coverage.md#mandatory-independent-reconstruction-check)
+is mandatory before claiming reconstruction sufficiency. Record its evidence in
+the current status. If it cannot run, use **reviewed specification candidate**,
+name the missing check, and leave the gate unmet. Case counts and repeated author
+reviews alone do not establish practical readiness.

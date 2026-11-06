@@ -154,13 +154,42 @@ the reconstruction test below as part of that review. If new findings appear,
 continue the cycle. If user input or evidence remains unavailable, preserve and
 report the gap rather than treating repeated reviews as a substitute for it.
 
-Prefer a fresh-context review supplied only the current entry page, entities,
-contracts, and implementation-independent conformance artifacts where available.
-Exclude original code and source-bearing discovery notes. Ask the reader to
-derive concrete flows, permitted outcomes, failures, and boundary decisions;
-record every ambiguity that would change an implementation. If this review is
-unavailable, report that limit. A later representative implementation can provide
-stronger evidence and requires its own agreed scope.
+## Mandatory independent reconstruction check
+
+Run this after reconciling the draft and before claiming reconstruction
+sufficiency. A general document review or another pass by the author does not
+satisfy the gate.
+
+1. **Freeze the input.** Identify the artifact revision using a commit or file
+   hashes. Supply the current entry page, entities, contracts, and any relevant
+   implementation-independent conformance definitions in an artifact-only directory
+   or equivalent isolated handoff.
+2. **Use a genuinely fresh context.** Start a new agent or thread without inherited
+   conversation history. Give it only that handoff and the reconstruction task.
+   Exclude original code, source-bearing discovery notes, baseline implementation
+   adapters, expected answers, and the author's suspected conclusions. Asking a
+   source-aware agent to ignore what it knows is not a fresh-context check.
+3. **Require concrete reconstruction.** Have it derive a representative end-to-end
+   flow across capabilities: inputs, initial state, state changes, outputs, failures,
+   and boundary cases. Require concrete permitted outcomes and supporting spec
+   references. It must identify missing rules and ambiguities rather than fill
+   them with guesses. The default deliverable is a written behavioral reconstruction;
+   building or executing a replacement remains an explicit scope extension.
+4. **Compare independently derived behavior.** The source-aware author compares
+   the returned reconstruction with the agreed intent and compatibility evidence,
+   including attached Decisions and accepted limits. Investigate discrepancies,
+   interview the user about material choices, and correct the authoritative files.
+   After material corrections, repeat the affected exercise in a fresh context
+   against the revised artifacts.
+5. **Record the evidence.** In the existing investigation record, keep the artifact
+   revision, reviewer/context identity, task and covered flows, returned findings,
+   author's comparison, resolutions, and any follow-up check. Record a no-findings
+   result explicitly; neither a bare "reviewed" label nor case counts suffice.
+
+The gate passes only when the check has run against the current material intent
+and its material findings are resolved. If a fresh context cannot be obtained,
+report **reviewed specification candidate** and identify the missing check. Keep
+the gate unmet in the current status; do not claim reconstruction sufficiency.
 
 ## Final reconstruction test
 
@@ -195,6 +224,8 @@ flows. For the agreed scope:
    formatting, log messages, internal retry counts, or storage quirks unless their
    compatibility significance is established. Do not generalize a narrow security
    invariant into a stronger concurrency guarantee without a decision.
+8. The mandatory independent reconstruction check has run, its evidence is
+   recorded, and its material findings are resolved against the current artifacts.
 
 If an item fails, continue the relevant investigation or interview branch. Do not
 call the specification complete merely because every known file has been read,
