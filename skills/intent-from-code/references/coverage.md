@@ -162,7 +162,10 @@ gap or change reopens the affected scope and its reconstruction check.
 Review each coherent draft, then review complete flows and the combined scope.
 The source-informed review checks fidelity to relevant behavior and challenges
 unnecessary constraints as actively as omissions. The source-isolated check tests
-whether another implementer can understand and reconstruct the written intent.
+two perspectives separately: newcomer understanding in reading order, then
+reconstruction from the complete specification. A definition existing somewhere
+does not prove it was introduced before use. Successful inference cannot clear a
+failed explanation review. Use the shared narrative guide's concrete reader task.
 A reader's PASS proves neither source fidelity nor the relevance of each obligation;
 record these review conclusions separately.
 Use successive rounds to challenge the current artifacts from different angles:
@@ -197,11 +200,18 @@ satisfy the gate.
    implementation-independent conformance definitions in an artifact-only directory
    or equivalent isolated handoff.
 2. **Use a genuinely fresh context.** Start a new agent or thread without inherited
-   conversation history. Give it only that handoff and the reconstruction task.
+   conversation history. Initially give it the entry page and one capability,
+   allowing their explicit definition/context links, and the newcomer task from
+   the shared narrative guide. Do not preload the full corpus. Require first-use
+   locations, cited definitions, missing introductions, and assumptions/inferences,
+   then an explanation of actors, responsibilities, and one ordinary flow.
    Exclude original code, source-bearing discovery notes, baseline implementation
    adapters, expected answers, and the author's suspected conclusions. Asking a
    source-aware agent to ignore what it knows is not a fresh-context check.
-3. **Require concrete reconstruction.** Have it derive a representative end-to-end
+3. **Require concrete reconstruction separately.** After newcomer findings are
+   recorded, provide the full handoff. The same fresh reviewer can perform these
+   phases in order; if it already knows the corpus, use a new context for the
+   newcomer task. Have it derive a representative end-to-end
    flow across capabilities: inputs, initial state, state changes, outputs, failures,
    and boundary cases. Require concrete permitted outcomes and supporting spec
    references. It must identify missing rules and ambiguities rather than fill
@@ -213,15 +223,21 @@ satisfy the gate.
    a written ambiguity may expose an unjustified obligation rather than a missing
    implementation constraint. Investigate material discrepancies, interview the
    user about consequential choices, and correct the authoritative files.
+   Address missing introductions by improving definitions, context, and reading
+   order; do not invent more behavioral constraints. A newcomer-understanding
+   finding remains open even if the implementation can be inferred correctly.
    After material corrections, repeat the affected exercise in a fresh context
    against the revised artifacts.
 5. **Record the evidence.** In the existing investigation record, keep the artifact
    revision, reviewer/context identity, task and covered flows, returned findings,
-   author's comparison, resolutions, and any follow-up check. Record a no-findings
+   author's comparison, resolutions, and any follow-up check. Keep separate outcomes
+   for source fidelity/relevance, newcomer understanding, and full-corpus
+   reconstruction. Record a no-findings
    result explicitly; neither a bare "reviewed" label nor case counts suffice.
 
-The gate passes only when the check has run against the current material intent
-and its material findings are resolved. If a fresh context cannot be obtained,
+The gate passes only when both reader tasks have run against the current material
+intent and their material findings, including missing domain introductions, are
+resolved. If a fresh context cannot be obtained,
 report **reviewed specification candidate** and identify the missing check. Keep
 the gate unmet in the current status; do not claim reconstruction sufficiency.
 
@@ -235,6 +251,8 @@ ordering, overlapping operations, and ambiguous outcomes as well as successful
 flows. For the agreed scope:
 
 1. Every material capability, public contract, and background effect has a home.
+   Domain Concepts have canonical definitions; the entry page connects them and
+   capabilities introduce their roles before relying on them.
 2. Initial state, actions, invariants, compositions, and failure behavior are
    sufficiently specified to distinguish acceptable from unacceptable outcomes.
 3. Exact compatibility details are available without consulting original handlers,

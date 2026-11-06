@@ -4,7 +4,7 @@
 
 Use `specs/` for a new specification, or follow the project's agreed existing root.
 Place one Markdown file per entity in a shallow folder for its type:
-`capabilities/`, `requirements/`, `assumptions/`, or `decisions/`. Keep native interface files
+`concepts/`, `capabilities/`, `requirements/`, `assumptions/`, or `decisions/`. Keep native interface files
 in `contracts/` unless an established shared contract location is more useful.
 Prefer descriptive lowercase filenames with hyphens where needed, such as
 `membership.md` or `invitation-admission.md`.
@@ -14,6 +14,9 @@ For example:
 ```text
 specs/
   README.md
+  concepts/
+    registry.md
+    credential.md
   capabilities/
     invitations.md
     membership.md
@@ -60,8 +63,9 @@ Create `README.md` at the specification root (`specs/README.md` by default).
 It is plain Markdown, with no front matter, entity type, or ID. The web reader
 opens it first; validation reports its absence and checks its local links.
 
-Give a new reader a compact narrative: the application's purpose, actors, and main
-flow; introduce its capabilities with contextual links in a useful reading order.
+Give a new reader a compact narrative: purpose, actors, system boundary, and the
+relationships between important Concepts. Link their canonical definitions in a
+useful reading order, then introduce capabilities through the main ordinary flow.
 Use an overview diagram where it helps explain how the activities fit together.
 Signpost important shared rules and assumptions. A generated entity inventory
 does not replace this introduction.
@@ -70,14 +74,15 @@ Keep detailed obligations in their owning entities and link to them. Maintain th
 entry page as the model evolves; review the reading path from it before finishing.
 It has no typed relationships and does not replace a top-level Capability.
 
-Use readable IDs, commonly `CAP-...`, `REQ-...`, `ASM-...`, and `DEC-...`; the explicit type,
+Use readable IDs, commonly `CON-...`, `CAP-...`, `REQ-...`, `ASM-...`, and `DEC-...`; the explicit type,
 not the prefix, determines meaning. Folders provide browsing locality only.
 
 ## Entities
 
 | Type | Responsibility | Useful body sections |
 | --- | --- | --- |
-| `capability` | A coherent activity with a purpose and an abstract behavioral model | Purpose, State, Actions; a short Example where helpful |
+| `concept` | An important domain thing, role, or relationship with a canonical meaning | Definition, Role, Relationships, Distinctions |
+| `capability` | A coherent activity with a purpose and an abstract behavioral model | Purpose, ordinary Flow, State, Actions; a short Example where helpful |
 | `requirement` | An intended outcome, constraint, or invariant | Statement, Rationale; relevant interface contract or open questions |
 | `assumption` | A condition relied upon about the surrounding environment | Statement, Basis, Limits |
 | `decision` | A chosen approach to addressing one or more Requirements | Choice, Rationale, Limits |
@@ -85,13 +90,38 @@ not the prefix, determines meaning. Folders provide browsing locality only.
 A capability is a state-machine description in the broad sense. State can contain
 sets, relationships, identities, quantities, and time-related facts; it need not be
 a small diagram of named lifecycle states. It includes the model needed to
-explain its actions. Shared terms can be defined there and linked elsewhere.
-There is no separate domain-term entity in the initial ontology.
+explain its actions. Shared domain definitions have designated homes in Concept
+files; capabilities introduce the roles they use and link those definitions.
+Keep local state/action details with their capability.
 
 Goals and invariants are Requirements at different scopes. Decisions have their
 own identities and explain chosen approaches, including accepted limits and
 trade-offs. They need not produce further Requirements. Scenarios remain examples.
 Do not expand the ontology simply to classify more prose.
+
+## Domain model and Concepts
+
+Give each important project-specific concept one canonical definition under
+`concepts/`, using `id`, `type: concept`, and `title`. This includes relevant external
+systems and actors as well as resources and identities. Explain its domain role,
+relationships, responsibility/ownership boundaries, and distinctions readers need.
+Use consistent terms; ordinary computing vocabulary needs no separate entity
+unless this application gives it a special meaning.
+
+Use ordinary Markdown links from Concepts, capabilities, and Requirements. There
+is no new `uses` or `defines` field or Concept hierarchy. Precise obligations,
+protocols, and chosen approaches retain their homes in capabilities, Requirements,
+contracts, and Decisions. A Concept is not a container for implementation details.
+
+The entry page explains how the Concepts fit together; it is not a generated
+glossary. Capabilities give a short introduction at first use, with a definition
+link, before relying on that meaning. Brief explanatory reminders are useful;
+avoid copying whole definitions or making readers infer the model from later files.
+Use the [narrative guide](narrative.md) for examples and separate reader tests.
+
+The tool checks Concept IDs, file/heading references, and existing relationship
+endpoint rules. It cannot establish that every unfamiliar noun was introduced or
+that two prose definitions agree. Those are semantic review responsibilities.
 
 ## Relationships
 
@@ -148,6 +178,9 @@ Retain a maximum of 512 records in the message replay prevention log.
 Bounded storage is an accepted trade-off for this application. Protection is
 limited by the retained history; this does not promise indefinite replay memory.
 ```
+
+For a paired Requirement and Decision with concrete permitted outcomes, see the
+[bounded receipt example](example/specs/decisions/receipt-limit.md).
 
 The Requirement must exist. Use actual agreed rationale; do not invent acceptable
 risk or promote every implementation detail to a Decision. Ordinary prose links
@@ -212,8 +245,11 @@ Use the [diagram guide](diagrams.md) for scope, authoring, and an example.
 Diagrams do not add entity types or typed graph relationships. Put references to
 other specification files in ordinary Markdown outside the fence. The CLI
 preserves diagram source in inspection output; the web reader renders diagrams
-and keeps their source available. `intent validate` does not check Mermaid syntax
-or extract participants and arrows into the specification graph.
+and keeps their source available. `intent validate` parses Mermaid fences in
+entities and the required entry page using the bundled Pele parser, without
+rendering. Resolve its syntax/fence errors and report unchecked types or limits.
+It does not extract participants and arrows into the graph or establish agreement
+with prose.
 
 ## Writing rules
 
@@ -224,12 +260,14 @@ keep exact conditions, guarantees, and errors explicit. Avoid repeating the same
 explanation in an overview, diagram caption, and rule.
 
 1. **Give capabilities a coherent purpose and local behavior.** Describe the
-   benefit and the activity that provides it. A reader should understand the
+   benefit, actors, and the ordinary flow before detailed rules and exceptions.
+   Introduce the domain roles and relationships needed for that flow. A reader should understand the
    local outcomes without reading all product-specific interactions. Split
    activities when unrelated purposes pull their rules in different directions.
    Aggregate capabilities may explain how constituent activities fit together.
 2. **Include the model the behavior needs.** Define identities, relevant
-   relationships, units, initial conditions, and meaningful distinctions. State
+   relationships, units, initial conditions, and meaningful distinctions, using
+   canonical Concept definitions. State
    what changes and what must remain unchanged. A shared person or resource ID
    does not make all of its properties shared between capabilities.
 3. **Make actions implementable from the description.** Identify actors, inputs,
@@ -285,93 +323,16 @@ The test is whether an implementer could use a different internal design while
 still knowing exactly which behavior must be preserved. Specify abstract durable
 state and recovery guarantees when they matter, without prescribing storage.
 
-## Small example
+## Complete worked example
 
-The following two capabilities have local meaning independent of their
-application-specific composition.
+Read the [message inbox specification](example/specs/README.md) for a small,
+fully linked example: an introduction, canonical Concepts, two capabilities,
+composition and replay Requirements, a trust Assumption, a bounded Decision,
+and complete operation schemas. The example's concrete policies are illustrative,
+not default obligations for other applications.
 
-`specs/capabilities/invitations.md`:
-
-```markdown
----
-id: CAP-invitations
-type: capability
-title: Invitations
----
-
-## Purpose
-
-Let a named recipient accept or decline an offer to participate in a target.
-
-## State
-
-Each invitation identifies its inviter, recipient, and target, and is open,
-accepted, declined, or withdrawn. Initially there are no invitations.
-
-## Actions
-
-### Accept
-
-An actor matching the recipient can accept an open invitation. It becomes
-accepted and returns the recipient and target. Other invitations are unchanged.
-A closed invitation cannot be newly accepted.
-
-For project invitations, [admission](../requirements/admission.md) defines how
-acceptance leads to membership.
-```
-
-`specs/capabilities/membership.md`:
-
-```markdown
----
-id: CAP-membership
-type: capability
-title: Membership
----
-
-## Purpose
-
-Track which people belong to each project.
-
-## State
-
-A set of person-project memberships, initially empty.
-
-## Actions
-
-### Grant
-
-Given a person and project identity, ensure their membership exists. Repeating
-the operation has no additional effect. Other memberships are unchanged.
-
-[Invitation admission](../requirements/admission.md) governs when accepting a
-project invitation must grant membership.
-```
-
-`specs/requirements/admission.md`:
-
-```markdown
----
-id: REQ-admission
-type: requirement
-title: Acceptance admits the invitee
-specifies: [CAP-invitations, CAP-membership]
----
-
-## Statement
-
-For invitations whose targets are projects, a successful acceptance must grant
-the returned recipient membership in the target project through
-[Membership's Grant action](../capabilities/membership.md#grant).
-
-## Open questions
-
-What may a caller observe if acceptance succeeds but granting membership fails?
-```
-
-This is a format and composition example, not a complete application. The open
-question is a real specification gap. Other invitation actions and external
-contracts must also be specified before claiming the activity is complete.
+Validate it with `intent --root PATH/TO/intent-specs/references/example/specs validate`.
+Meta-schema and graph checks do not execute the example or prove its behavior.
 
 ## Review before relying on the specification
 
@@ -381,9 +342,6 @@ external interfaces, failure behavior, and implementation freedom for the agreed
 scope. Identify coverage limits and unresolved choices explicitly. Structural
 validation can establish graph integrity, not these semantic conclusions.
 
-Read from the entry page as a person new to the application. Introduce purpose,
-actors, and terms before using them; explain how capabilities fit into the main
-flow before presenting local details. Each link should explain why the reader
-would follow it. Check that prose and diagrams connect actions to their governing
-Requirements and Decisions without making the reader assemble the story from
-disconnected files. Remove repetition and unexplained jumps in context.
+Use the [narrative guide's separate reader tasks](narrative.md#review-from-distinct-perspectives)
+for explanation and reconstruction. Record the capabilities and flows actually
+sampled; a clear introduction to one flow is not evidence of whole-spec readability.

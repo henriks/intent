@@ -6,6 +6,9 @@ Prefer an existing `intent` on PATH, or a known local v2 executable. Check
 `intent --version` and `intent --help` against the documented v2 read-only inspection
 and validation commands. Help describes the installed command syntax.
 An old v1 executable may exist on PATH; do not use its mutation workflow.
+For Concept support, check that `intent list --help` includes `concept` among the
+type values. An older v2 build may lack it; use a compatible build or report the
+unavailable check rather than reclassifying Concepts as another entity type.
 
 If no compatible executable is available, read and edit files directly using the
 authoring guide. Report that CLI validation was not performed. Tool installation
@@ -28,6 +31,11 @@ intent --root specs serve
 intent --root specs list --type capability
 intent --root specs list --text "invitation recipient"
 intent --root specs get CAP-invitations
+
+# Find canonical domain definitions and where they are mentioned.
+intent --root specs list --type concept
+intent --root specs get CON-invitation
+intent --root specs backlinks CON-invitation --relation reference
 
 # Which obligations govern a capability? Which assumptions does one rely on?
 intent --root specs backlinks CAP-invitations --relation specifies
@@ -94,13 +102,26 @@ with partial status. Create a useful narrative entry page when authoring specs.
 
 Inspection commands return Mermaid blocks as original body text. The web reader
 renders them locally with Pele and keeps source available, including on rendering
-failure. Their contents do not create graph edges, and `validate` does not check
-Mermaid syntax or diagram semantics.
+failure. Their contents do not create graph edges. `validate` parses Mermaid
+fences in entity bodies and the root `README.md` with the same bundled Pele parser,
+without rendering, browser automation, or a Node runtime. Inspect `Diagram` rows
+or `data.diagrams` for parser/type, source, and checked/valid status. Syntax/model
+errors and unclosed fences fail validation. Unsupported types, resource limits,
+and engine failures are unchecked errors, not passes. `coverage.mermaid_checked`
+requires a complete scan and every block checked; see diagram counts and
+`mermaid_scan_complete` for coverage. Parser acceptance does not establish intent
+semantics or consistency with prose.
 
 Decisions are readable/searchable entities with outgoing `addresses` links to
 Requirements. Each needs at least one target. The reader lists them as roots in
 its Decisions section; `addresses` is not containment or proof of satisfaction.
 Validation checks endpoints, not the trade-off's merit.
+
+Concepts are readable/searchable entities with stable IDs and ordinary Markdown
+references. The reader puts them first, in its Concepts root section. Use
+`refs`/`backlinks --relation reference` to find connected definitions and mentions.
+Validation checks targets and fragments, not missing introductions or conflicting
+meanings in prose. Concepts have no additional typed relationship or hierarchy.
 
 `validate` also checks recognized JSON Schema contracts: `*.schema.json`,
 `*.schema.yaml`, and `*.schema.yml` under the root or linked by entities or the

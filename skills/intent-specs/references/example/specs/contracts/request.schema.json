@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Complete inbox deliver request",
+  "type": "object",
+  "properties": {
+    "sender": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 4096 }
+  },
+  "required": ["sender", "id", "text"],
+  "additionalProperties": false
+}

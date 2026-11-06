@@ -21,7 +21,7 @@ function element(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-function badge(type) { return element('span', `type-badge ${type}`, ({ capability: 'C', requirement: 'R', assumption: 'A', decision: 'D' })[type] || 'F'); }
+function badge(type) { return element('span', `type-badge ${type}`, ({ concept: 'Co', capability: 'C', requirement: 'R', assumption: 'A', decision: 'D' })[type] || 'F'); }
 function plural(number, word) { return `${number} ${word}${number === 1 ? '' : 's'}`; }
 function name(key) { const item = entities.get(key) || files.get(key); return key === graph.entry_point ? 'Introduction' : item?.title || item?.name || 'Unresolved reference'; }
 function routeFor(key, section = '') {
@@ -280,16 +280,17 @@ async function showDocument(item) {
   layout.append(page, aside); $('#main').replaceChildren(layout);
   if (item.body === null) article.append(element('p', 'inline-error', 'The body is unavailable. See structural findings for the read error.'));
   else if (isEntity || item.language === 'markdown') {
-    let body = item.body || '';
-    const firstHeading = body.trimStart().match(/^# ([^\n]+)\n/);
-    if (!isEntry && firstHeading && firstHeading[1].trim() === item.title) body = body.trimStart().slice(firstHeading[0].length);
+    const body = item.body || '';
     if (!body.trim()) article.append(element('p', 'muted', 'This document has no body content.'));
     else article.innerHTML = DOMPurify.sanitize(marked.parse(body), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style', 'srcset'] });
     assignHeadings(article);
-    await enhanceMarkdown(article, item);
-    if (isEntry && article.firstElementChild?.tagName === 'H1') {
+    await enhanceMarkdown(article, item, page);
+    // Move a redundant title only after assigning anchors from the complete
+    // document, preserving validated fragments and duplicate-heading numbering.
+    if (article.firstElementChild?.tagName === 'H1'
+      && (isEntry || article.firstElementChild.textContent.trim() === item.title)) {
       const title = article.firstElementChild;
-      document.title = `${title.textContent} · Intent`;
+      if (isEntry) document.title = `${title.textContent} · Intent`;
       header.querySelector('h1').replaceWith(title);
     }
   } else if (item.language === 'image') {
@@ -311,7 +312,7 @@ async function showDocument(item) {
 function assignHeadings(article) {
   const used = new Set();
   for (const heading of article.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-    const base = heading.textContent.toLowerCase().replace(/[^\p{L}\p{N}_\-\s]/gu, '').replace(/\s/g, '-');
+    const base = heading.textContent.toLowerCase().replace(/[^\p{Alphabetic}\p{N}_\-\p{White_Space}]/gu, '').replace(/\p{White_Space}/gu, '-');
     let slug = base; let suffix = 0;
     while (used.has(slug)) slug = `${base}-${++suffix}`;
     used.add(slug); heading.id = slug;
@@ -329,7 +330,7 @@ function codeBlock(source, language = 'plaintext') {
   else code.textContent = source;
   pre.append(code); box.append(toolbar, pre); return box;
 }
-async function enhanceMarkdown(article, item) {
+async function enhanceMarkdown(article, item, page) {
   for (const code of [...article.querySelectorAll('pre > code')]) {
     const language = [...code.classList].find(name => name.startsWith('language-'))?.slice(9) || 'plaintext';
     const source = code.textContent;
@@ -346,8 +347,9 @@ async function enhanceMarkdown(article, item) {
       box.append(details); code.parentElement.replaceWith(box);
     } else code.parentElement.replaceWith(codeBlock(source, language));
   }
-  article.addEventListener('click', async event => {
-    const anchor = event.target.closest('a[href]'); if (!anchor || !article.contains(anchor)) return;
+  // Include headings moved into the page header as well as body links.
+  page.addEventListener('click', async event => {
+    const anchor = event.target.closest('a[href]'); if (!anchor || !page.contains(anchor)) return;
     const destination = anchor.getAttribute('href');
     if (/^[a-z][a-z\d+.-]*:/i.test(destination) || destination.startsWith('//')) return;
     event.preventDefault();

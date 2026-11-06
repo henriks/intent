@@ -10,6 +10,12 @@ part_of: [CAP-inspection]
 Identify malformed or structurally inconsistent specification and contract data without
 claiming that natural-language intent has been proved correct.
 
+Validation reads the [specification](../concepts/specification.md), checks entity
+identity and graph connections, then checks declared contracts and diagrams.
+A valid reference to a [Concept](../concepts/entity.md#kinds) establishes that its
+file exists, not that the definition is clear, introduced before use, or consistent
+with every other description. Those judgments belong to semantic review.
+
 ## State
 
 The loaded graph, its file locations, and deterministic structural findings.
@@ -22,6 +28,8 @@ Check required metadata, unique IDs, allowed relation endpoints, resolvable type
 targets, duplicate and self relationships, and cycles in the two hierarchy
 relations. Check local file links and optional fragments against the documented
 plain-heading convention. Ordinary file-reference cycles are valid.
+Local destinations must be regular files; a directory is an invalid reference
+target, including from the introduction.
 
 Check `addresses` from Decision to Requirement and require at least one target
 per Decision. This relation is not containment or proof of satisfaction; checking
@@ -49,3 +57,20 @@ inputs, and unclosed schema blocks are explicit findings.
 This is part of inspecting the specification, not a standalone schema utility.
 It does not validate payloads, resolve application `$ref` targets, fetch resources,
 or validate an OpenAPI document as a whole. Ordinary queries do not run these checks.
+
+### Validate diagrams
+
+As part of `validate`, parse Mermaid fences in loaded entities and the root entry
+page using the same bundled Pele parser as the reader. Recognize backtick or tilde
+fences whose first info word is `mermaid`; skip indented code and nested examples.
+Keep ordinary queries free of parser checks. Do not render or require a browser,
+Node runtime, or separate rendering service.
+
+Report each diagram's source, parser version, detected type, and checked/valid
+state. Locate syntax/model errors in the source Markdown, accounting for front
+matter and Unicode columns. Unclosed fences fail. Unsupported types, parser
+limits, and engine failures are unchecked errors that also fail validation.
+Expose incomplete input scans and checked/recognized counts as coverage.
+
+Passing establishes parser acceptance, not behavioral correctness, agreement with
+prose, or successful layout. Diagram text does not introduce graph relationships.

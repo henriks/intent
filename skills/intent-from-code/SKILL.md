@@ -39,6 +39,9 @@ the agreed application boundary is specified beyond its happy paths.
 Read the shared [Mermaid guide](../intent-specs/references/diagrams.md) when modeling
 behavior. Use diagrams during the interview and in the delivered specifications,
 especially sequences for interactions and state diagrams for lifecycles.
+Read the shared [domain explanation and reader-review guide](../intent-specs/references/narrative.md)
+before drafting the model and capability narratives. Definition coverage, newcomer
+understanding, and full-corpus reconstruction are different review questions.
 When identifying external interfaces, read
 [interface discovery and contracts](references/interfaces.md) for inferring
 missing definitions and producing OpenAPI, JSON Schema, or other suitable contracts.
@@ -67,8 +70,11 @@ observations remain useful discovery tools.
    Exact parser quirks, formatting, counters, and diagnostics need a compatibility
    rationale before becoming binding. Use the [gate and examples](references/discovery.md#relevance-gate-before-obligations)
    for constraints in capability prose, Requirements, Decisions, and schemas alike.
-4. **Propose a behavioral model.** Group coherent activities into capabilities with
-   purpose, abstract state, and actions. Establish object kinds, creation paths,
+4. **Establish and explain the domain model.** Give important domain concepts,
+   external systems, and roles canonical Concept files. Explain their relationships
+   and ownership boundaries in the entry page before introducing the capabilities.
+   Group coherent activities into capabilities; teach their ordinary flow before
+   protocol details, abstract state/actions, and exceptions. Establish object kinds, creation paths,
    and permitted transitions before proposing counterexamples; use reachable
    states and supported or explicitly in-scope failure/adversarial conditions.
    Record consequential chosen approaches as Decisions addressing Requirements,
@@ -79,6 +85,8 @@ observations remain useful discovery tools.
    incorporate actual answers, and draft as understanding develops. Keep unknowns
    open. Walk through diagrams together, use compact text and contextual Requirement
    links, and maintain the required root `README.md` as current product intent.
+   Introduce and link Concepts at first use; definitions discovered later through
+   corpus search do not establish that the narrative taught them.
    Distinguish contracts, guarantees, mechanisms, and suspected defects; resolve
    consequential interpretations without promoting incidental observations.
 6. **Run the source-informed fidelity and relevance review.** Challenge omitted
@@ -98,9 +106,11 @@ observations remain useful discovery tools.
    behavior, source fidelity, or completeness.
 8. **Run the independent reconstruction completion gate.** After reconciling the
    draft, perform the [mandatory fresh-context check](references/coverage.md#mandatory-independent-reconstruction-check).
-   It tests whether another implementer can understand and reconstruct the specified
-   behavior; its PASS does not establish source fidelity or justify every constraint.
-   Do not claim reconstruction sufficiency until both reviews have run and their
+   First run the newcomer task in reading order, recording definitions at first
+   use and knowledge the reader supplied. Then allow full-corpus behavioral
+   reconstruction. Record separate conclusions for source fidelity/relevance,
+   newcomer understanding, and reconstruction; no PASS substitutes for another.
+   Do not claim completion until all three perspectives have been checked and their
    material findings are resolved. If the independent check cannot run, report
    **reviewed specification candidate**, identify the missing check, and keep the
    gate visibly unmet. Author self-review or structural checks cannot substitute.
@@ -128,11 +138,13 @@ observations remain useful discovery tools.
 ## Deliverables
 
 - A required `README.md` at the specification root: a compact narrative entry page
-  with capability links and an overview diagram where useful. It is plain Markdown,
+  connecting Concepts, introducing capabilities, and showing an overview diagram
+  where useful. It is plain Markdown,
   without entity metadata. Review the specification starting from this page.
-- Capability, Requirement, Assumption, and Decision files under the agreed specification
-  root, normally in `specs/capabilities/`, `specs/requirements/`, and
-  `specs/assumptions/`, and `specs/decisions/`, following the shared filename guidance. Use these type
+- Concept, Capability, Requirement, Assumption, and Decision files under the agreed
+  specification root, normally in `specs/concepts/`, `specs/capabilities/`,
+  `specs/requirements/`, `specs/assumptions/`, and `specs/decisions/`, following the
+  shared filename guidance. Use these type
   folders by default rather than placing every entity at the root.
 - Native interface-contract files or small explicitly labelled schema blocks,
   referenced by their governing Requirements, where the interface warrants them.

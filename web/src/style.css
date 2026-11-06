@@ -39,6 +39,7 @@ kbd { font-family: inherit; font-size: 10px; border: 1px solid var(--line); bord
 .tree-node.expanded > .tree-children { display: block; }
 .type-badge { flex-shrink: 0; display: inline-grid; place-items: center; width: 18px; height: 19px; font-size: 9px; line-height: 1; border-radius: 4px; font-weight: 650; margin-top: 0; background: #ecefed; color: #607066; }
 .capability { background: #e5eef5; color: #4b7795; }
+.concept { background: #e6f1ef; color: #397971; }
 .requirement { background: #f3eddb; color: #9a7c3a; }
 .assumption { background: #e9e8f2; color: #7c729f; }
 .decision { background: #f3e8e1; color: #986744; }

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Complete inbox deliver response",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": { "status": { "enum": ["delivered", "duplicate"] } },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "status": { "const": "error" },
+        "reason": { "enum": ["invalid_input", "unavailable"] }
+      },
+      "required": ["status", "reason"],
+      "additionalProperties": false
+    }
+  ]
+}

@@ -11,6 +11,8 @@ const root = join(temporary, 'Northstar', 'specs');
 function file(path, text) { const target = join(root, path); mkdirSync(resolve(target, '..'), { recursive: true }); writeFileSync(target, text); }
 function entity(path, id, type, title, fields, body) { file(path, `---\nid: ${id}\ntype: ${type}\ntitle: ${title}\n${fields}---\n${body}`); }
 
+entity('concepts/participant.md', 'CON-participant', 'concept', 'Participant', '', '# [Participant](../capabilities/membership.md#grant)\n\n## Definition\n\nA person invited to join a workspace. Participation is distinct from the invitation that proposes it.\n');
+
 file('README.md', '# Working together\n\nPeople join a workspace through [Invitations](capabilities/invitations.md#accept), then participate through [Membership](capabilities/membership.md).\n\n## Participation\n\n```mermaid\nsequenceDiagram\n    actor Person\n    participant Invitations\n    participant Membership\n    Person->>Invitations: Accept\n    Invitations->>Membership: Grant\n```\n');
 
 entity('capabilities/workspace.md', 'CAP-workspace', 'capability', 'Workspace', '', '## Purpose\n\nLet people work together through invitations and membership.\n\n[Invitations](invitations.md#accept) and [Membership](membership.md) define participation.\n');
@@ -58,7 +60,7 @@ flowchart LR
 <script>window.intentXss = true</script>
 <img src="missing.png" onerror="window.intentXss = true">
 `);
-entity('capabilities/membership.md', 'CAP-membership', 'capability', 'Membership', 'part_of: [CAP-workspace]\n', '## Purpose\n\nTrack who belongs to a workspace.\n\n## Grant\n\nGranting twice leaves one membership.\n');
+entity('capabilities/membership.md', 'CAP-membership', 'capability', 'Membership', 'part_of: [CAP-workspace]\n', '# Membership\n\n## Purpose\n\nTrack who belongs to a workspace.\n\n## Grant\n\nGranting twice leaves one membership.\n\n## Membership\n\nParticipation continues after admission.\n\n## שָׁלוֹם\n\nUnicode alphabetic marks remain part of heading anchors.\n\n## Alpha\u0085Beta\n\nWhitespace uses Unicode White_Space.\n\n## Alpha\uFEFFBeta\n\nA byte-order mark is not heading whitespace.\n');
 entity('requirements/admission.md', 'REQ-admission', 'requirement', 'Invitation admission', 'specifies: [CAP-invitations, CAP-membership]\nassumes: [ASM-identity]\n', '## Statement\n\nAccepting an invitation grants membership to the intended recipient.\n\nThe uncommon phrase amber heron identifies this rule in full-text search.\n\n[Request shape](../contracts/invitation.schema.json)\n');
 entity('requirements/expiry.md', 'REQ-expiry', 'requirement', 'Invitation expiry', 'refines: [REQ-admission]\n', '## Statement\n\nExpired invitations cannot be accepted.\n');
 entity('requirements/diagram.md', 'REQ-diagram', 'requirement', 'Diagram draft', 'specifies: [CAP-unwritten, CAP-deferred]\n', '## Open question\n\nThe diagram is an unfinished draft.\n\n```mermaid\nnot-a-real-diagram\nthis cannot render\n```\n\n## Next step\n\nClarify this interaction.\n');

@@ -94,7 +94,7 @@ fn graph_roots_relationships_and_full_text_search_are_available_without_schema_v
                 .iter()
                 .map(|section| section["roots"].as_array().unwrap().len())
                 .collect::<Vec<_>>(),
-            [1, 1, 1, 0]
+            [0, 1, 1, 1, 0]
         );
         assert_eq!(graph["complete"], true);
         assert_eq!(graph["coverage"]["json_schemas_checked"], false);
@@ -365,8 +365,8 @@ fn cycles_duplicates_and_unavailable_bodies_remain_visible_in_the_web_graph() {
     let snapshot = Snapshot::load(root.into(), 1).unwrap();
     let graph = snapshot.graph();
     assert_eq!(graph["entities"].as_array().unwrap().len(), 5);
-    assert_eq!(graph["sections"][0]["roots"].as_array().unwrap().len(), 3);
-    assert_eq!(graph["sections"][1]["roots"].as_array().unwrap().len(), 2);
+    assert_eq!(graph["sections"][1]["roots"].as_array().unwrap().len(), 3);
+    assert_eq!(graph["sections"][2]["roots"].as_array().unwrap().len(), 2);
     assert_eq!(graph["complete"], false);
     assert!(
         graph["findings"]

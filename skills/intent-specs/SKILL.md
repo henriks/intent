@@ -1,6 +1,6 @@
 ---
 name: intent-specs
-description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as capabilities, requirements, assumptions, and decisions. Use when working with these specification files, normally in specs/, or specifying software behavior in this format, including selective use of the read-only intent CLI.
+description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as concepts, capabilities, requirements, assumptions, and decisions. Use when working with these specification files, normally in specs/, or specifying software behavior in this format, including selective use of the read-only intent CLI.
 ---
 
 # Intent specifications
@@ -15,6 +15,10 @@ to match accidental behavior.
 
 - Before creating files or materially changing behavior, read
   [the model and authoring guidelines](references/authoring.md).
+- Before writing the entry page, Concepts, or capability narratives, read
+  [domain explanation and reader reviews](references/narrative.md).
+- For a complete example, follow the [message inbox specification](references/example/specs/README.md),
+  including its bounded Decision and interface schemas. Its policies are illustrative.
 - When graph navigation or checking would help, read
   [the CLI guide](references/cli.md). Direct file reading and editing remain the
   normal authoring tools; using the CLI is not a prerequisite for every edit.
@@ -32,31 +36,36 @@ to match accidental behavior.
 2. Establish the intended behavior from the user's request and accepted intent.
    Ask about material gaps or contradictions. A decision already supplied by the
    user needs no extra confirmation.
-3. Describe capabilities through purpose, abstract state, and actions. Express
+3. Establish the domain model with canonical Concept definitions and an entry-page
+   introduction connecting them. Introduce roles and relationships before protocols
+   or exceptions. Describe each capability's ordinary flow, then abstract state and
+   actions. Express
    independently addressable obligations as Requirements and environmental
    reliance as Assumptions. Record consequential chosen approaches as Decisions
    addressing Requirements, with rationale and limits in the body. Keep interaction
    obligations explicit. Link governing
    Requirements from capability prose. Use focused diagrams for nontrivial behavior.
-4. Place new entities in the shared guide's type folders (`capabilities/`,
+4. Place new entities in the shared guide's type folders (`concepts/`, `capabilities/`,
    `requirements/`, `assumptions/`, `decisions/`) under the specification root. Edit the smallest
    coherent set of text files, including affected links,
    refinements, assumptions, and rationale. Keep the current system consistent;
    Git records the sequence of changes. Create or maintain the root `README.md`
-   as a compact narrative introducing and linking the capabilities.
+   as a compact explanation connecting Concepts and introducing capabilities.
 5. Use queries when discovering references or reviewing impact would otherwise
    require reconstructing the graph manually. After a coherent batch of edits,
    run structural validation when a compatible CLI is available.
-6. Review the meaning separately: general rules, representative examples,
-   counterexamples, external contracts, and unresolved choices. Also review the
-   narrative flow from the entry page: context before detail, terms before use,
-   connected explanations, useful diagrams, and contextual links.
+6. Review from the distinct perspectives in the narrative guide: an unfamiliar
+   reader following the introduction, and an implementer using the full spec.
+   Check definitions at first use and distinguish stated facts from reader inference.
+   Review rules, counterexamples, contracts, and gaps separately. Reconstruction
+   success does not establish that the documents taught the model clearly.
    Report scope, what was written, validation performed, and material remaining gaps.
 
 ## Essential boundaries
 
-- Use the four v2 entity types and five typed relationships. Do not introduce
-  Feature, Concept, Scenario, Note, or Invariant artifacts from the v1 tooling.
+- Use the five v2 entity types and five typed relationships. Concepts define domain
+  meaning and connect through ordinary Markdown references. Do not introduce
+  Feature, Scenario, Note, or Invariant artifacts from the v1 tooling.
 - Files are authoritative; the graph is derived. The CLI is read-only. Do not
   invent mutation commands or require an editing API.
 - Specify behavior and externally relevant constraints. Internal modules,

@@ -12,6 +12,12 @@ layout. A local website combines hierarchy navigation, graph relationships,
 rendered Markdown, diagrams, and readable contracts. Reading does not author or
 reorganize files.
 
+The introduction teaches the [specification](../concepts/specification.md) and
+connects its Concepts and capabilities. A reader follows those explanations into
+individual [entities](../concepts/entity.md), or uses the [graph](../concepts/graph.md)
+as another route to related material. The tool presents these descriptions;
+authors and reviewers remain responsible for their explanatory quality.
+
 ## State
 
 The loaded graph, root sections by entity type, expanded hierarchy occurrences,
@@ -32,9 +38,9 @@ overview navigation available. If the entry page is missing, show the graph and
 the missing-file finding; if it is unreadable, show the read error and keep graph
 navigation available.
 
-Root sections are Capabilities, Requirements, Assumptions, and Decisions, in that order.
+Root sections are Concepts, Capabilities, Requirements, Assumptions, and Decisions, in that order.
 Capabilities without a resolved `part_of` parent and Requirements without a
-resolved `refines` parent are hierarchy roots. Assumptions and Decisions are roots
+resolved `refines` parent are hierarchy roots. Concepts, Assumptions, and Decisions are roots
 because they have no hierarchy relation. `addresses` connects a Decision to its
 Requirements without making it their child. Sort by title, then ID and source path.
 Start with root entities visible and collapsed. An empty section is explicit.
@@ -63,13 +69,21 @@ explicitly referenced native files are available, not arbitrary filesystem paths
 Selecting an entity shows its identity, type, title, path, typed relationships,
 and rendered Markdown body, with a table of contents. Support headings, lists,
 code, links, and tables. Highlight schema fences and native JSON/YAML contracts.
+Preserve heading targets and duplicate-heading numbering when an opening title
+is displayed in the page header instead of the body.
 Render Mermaid diagrams and preserve their source. Diagram failures show an error
 and source without making the surrounding page unreadable. Rendering does not
-validate diagram semantics, and `intent validate` does not check Mermaid syntax.
+validate diagram semantics. `intent validate` checks parser acceptance separately,
+without establishing behavioral meaning or agreement with prose.
 
 Sanitize displayed HTML without modifying source files. Keep original Markdown
 available. Distinguish unavailable bodies from empty bodies and expose structural
 findings. Adapt navigation and document layout to narrow browser windows.
+
+Supporting text files have a 4 MiB reader limit and images an 8 MiB limit.
+Entity bodies and the introduction are loaded into the graph snapshot without
+a size limit; these supporting-file limits do not bound snapshot memory or
+browser rendering.
 
 ### Navigate and refresh
 

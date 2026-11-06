@@ -78,7 +78,7 @@ fn write_text(out: &mut impl Write, response: &Value) -> io::Result<()> {
         )?,
         "validate" => write!(
             out,
-            "{}, {}, {}",
+            "{}, {}, {}, {}",
             count(
                 data["entities"].as_u64().unwrap_or(0) as usize,
                 "entity",
@@ -93,6 +93,11 @@ fn write_text(out: &mut impl Write, response: &Value) -> io::Result<()> {
                 array(&data["schemas"]).len(),
                 "schema source",
                 "schema sources"
+            ),
+            count(
+                array(&data["diagrams"]).len(),
+                "Mermaid diagram",
+                "Mermaid diagrams"
             )
         )?,
         "traverse" => write!(
@@ -139,7 +144,10 @@ fn write_text(out: &mut impl Write, response: &Value) -> io::Result<()> {
             }
             Ok(())
         }
-        "validate" => write_schemas(out, &data["schemas"]),
+        "validate" => {
+            write_schemas(out, &data["schemas"])?;
+            write_diagrams(out, &data["diagrams"])
+        }
         _ => {
             let entities = array(&data["entities"]);
             if entities.is_empty() {
@@ -178,6 +186,7 @@ fn write_coverage(out: &mut impl Write, coverage: &Value) -> io::Result<()> {
         ("markdown_references_checked", "local links"),
         ("entry_point_checked", "entry page links"),
         ("json_schemas_checked", "JSON Schema declarations"),
+        ("mermaid_checked", "Mermaid syntax"),
     ] {
         if coverage[key] == true {
             checked.push(label);
@@ -310,6 +319,20 @@ fn write_schemas(out: &mut impl Write, schemas: &Value) -> io::Result<()> {
                 )?;
             }
         }
+    }
+    Ok(())
+}
+
+fn write_diagrams(out: &mut impl Write, diagrams: &Value) -> io::Result<()> {
+    for diagram in array(diagrams) {
+        writeln!(
+            out,
+            "Diagram: {} [{}] type={} parser={}",
+            location(&diagram["source"]),
+            check_state(diagram),
+            cell(&diagram["diagram_type"]),
+            cell(&diagram["parser"])
+        )?;
     }
     Ok(())
 }

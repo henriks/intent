@@ -1,6 +1,7 @@
 use crate::{
     contracts::{self, SchemaCheck},
     markdown::{self, SchemaFormat},
+    mermaid::{self, DiagramCheck},
     model::{Direction, Edge, EntityType, Finding, Relation, Resolution},
     store::{self, Document, LoadMode},
 };
@@ -34,9 +35,11 @@ pub struct Repository {
     pub files_discovered: usize,
     pub mode: LoadMode,
     pub schema_checks: Vec<SchemaCheck>,
+    pub diagram_checks: Vec<DiagramCheck>,
     schema_files: Vec<PathBuf>,
     linked_schema_files: BTreeSet<PathBuf>,
     contracts_checked: bool,
+    diagrams_checked: bool,
     ids: HashMap<String, Vec<usize>>,
     paths: HashMap<PathBuf, usize>,
     outgoing: Vec<Vec<usize>>,
@@ -68,9 +71,11 @@ impl Repository {
             findings,
             mode,
             schema_checks: vec![],
+            diagram_checks: vec![],
             schema_files: paths.schemas,
             linked_schema_files: BTreeSet::new(),
             contracts_checked: false,
+            diagrams_checked: false,
             edges: vec![],
             ids: HashMap::new(),
             paths: HashMap::new(),
@@ -371,6 +376,12 @@ impl Repository {
                     format!("Cannot resolve {destination:?}: {e}"),
                 )
             })?;
+            if !canonical.is_file() {
+                return Err((
+                    "invalid_reference_target",
+                    format!("Local reference {destination:?} must target a regular file"),
+                ));
+            }
             file = Some(canonical.clone());
             edge.target_path = Some(store::display_path(&self.root, &canonical));
             // Physical contract discovery is independent of semantic ambiguity
@@ -613,6 +624,29 @@ impl Repository {
     }
 
     pub fn coverage(&self) -> Value {
+        let diagrams = self
+            .documents
+            .iter()
+            .map(|document| document.markdown.diagrams.len())
+            .sum::<usize>()
+            + self
+                .entry_point
+                .as_ref()
+                .map_or(0, |entry| entry.markdown.diagrams.len());
+        let diagrams_scanned = self.mode == LoadMode::Full
+            && self.documents.len() == self.files_discovered
+            && self
+                .documents
+                .iter()
+                .all(|document| document.body.is_some())
+            && self
+                .entry_point
+                .as_ref()
+                .is_some_and(|entry| entry.body.is_some())
+            && !self
+                .findings
+                .iter()
+                .any(|finding| matches!(finding.code, "read_directory" | "symlink"));
         json!({"files_discovered": self.files_discovered, "entities_loaded": self.documents.len(),
             "metadata_checked": true, "typed_relationships_checked": true,
             "markdown_references_checked": self.mode == LoadMode::Full,
@@ -621,7 +655,39 @@ impl Repository {
             "schema_files_discovered": self.schema_files.len(),
             "schema_sources": self.schema_checks.len(),
             "schema_sources_checked": self.schema_checks.iter().filter(|source| source.checked).count(),
+            "mermaid_checked": self.diagrams_checked && diagrams_scanned && self.diagram_checks.iter().all(|diagram| diagram.checked),
+            "mermaid_scan_complete": diagrams_scanned,
+            "mermaid_diagrams": diagrams,
+            "mermaid_diagrams_checked": self.diagram_checks.iter().filter(|diagram| diagram.checked).count(),
             "schema_references_checked": false, "payloads_checked": false, "openapi_checked": false})
+    }
+
+    /// Mermaid checks run only as part of repository validation, without rendering.
+    pub fn validate_mermaid(&mut self) {
+        if self.diagrams_checked || self.mode != LoadMode::Full {
+            return;
+        }
+        self.diagrams_checked = true;
+        let mut validator = mermaid::Validator::default();
+        for document in &self.documents {
+            for block in &document.markdown.diagrams {
+                let (report, mut findings) =
+                    validator.check(block, |offset| document.body_location(offset));
+                for finding in &mut findings {
+                    finding.entity = Some(document.metadata.id.clone());
+                }
+                self.diagram_checks.push(report);
+                self.findings.extend(findings);
+            }
+        }
+        if let Some(entry) = &self.entry_point {
+            for block in &entry.markdown.diagrams {
+                let (report, findings) = validator.check(block, |offset| entry.location(offset));
+                self.diagram_checks.push(report);
+                self.findings.extend(findings);
+            }
+        }
+        self.sort_findings();
     }
 
     fn indices(&self, node: usize, direction: Direction) -> Vec<usize> {

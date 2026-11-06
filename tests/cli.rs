@@ -124,6 +124,312 @@ fn codes(response: &Value) -> Vec<&str> {
 }
 
 #[test]
+fn inspection_responses_conform_to_the_published_common_envelope() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../specs/contracts/response.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let project = Project::sample();
+    for arguments in [
+        vec!["list"],
+        vec!["get", "CAP-invitations"],
+        vec!["refs", "REQ-admission"],
+        vec!["backlinks", "CAP-membership"],
+        vec!["backlinks", "--file", "specs/README.md"],
+        vec!["traverse", "CAP-workflow", "--depth", "0"],
+        vec!["validate"],
+        vec!["get", "absent"],
+        vec!["--root", "absent", "list"],
+    ] {
+        let (_, response) = project.run(&arguments);
+        let errors: Vec<_> = validator
+            .iter_errors(&response)
+            .map(|error| error.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{arguments:?}: {errors:?}\n{response}");
+    }
+    project.file("README.md", "# Example\n[Invalid](.)\n");
+    let (status, response) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(validator.is_valid(&response), "{response}");
+}
+
+#[test]
+fn directory_references_are_invalid_and_do_not_hide_valid_file_links() {
+    let project = Project::new();
+    project.file(
+        "README.md",
+        "# Example\n[Folder](.)\n[Title](heading.md#title)\n[Section](heading.md#title-1)\n",
+    );
+    project.entity(
+        "heading.md",
+        "CAP-heading",
+        "capability",
+        "",
+        "# Title\n\n## Title\n\n[Folder](.)\n[Introduction](README.md)\n",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert_eq!(
+        codes(&result),
+        vec!["invalid_reference_target", "invalid_reference_target"]
+    );
+    let (status, refs) = project.run(&["refs", "CAP-heading"]);
+    assert_eq!(status, 0);
+    assert_eq!(refs["complete"], false);
+    let edges = refs["data"]["edges"].as_array().unwrap();
+    assert_eq!(edges.len(), 2);
+    assert!(edges.iter().any(|edge| edge["resolution"] == "invalid"));
+    assert!(edges.iter().any(|edge| edge["resolution"] == "file"));
+    project.file(
+        "README.md",
+        "# Example\n[Title](heading.md#title)\n[Section](heading.md#title-1)\n[Unicode](heading.md#שָׁלוֹם)\n[NEL](heading.md#alpha-beta)\n[BOM](heading.md#alphabeta)\n",
+    );
+    project.entity(
+        "heading.md",
+        "CAP-heading",
+        "capability",
+        "",
+        "# Title\n\n## Title\n\n## שָׁלוֹם\n\n## Alpha\u{85}Beta\n\n## Alpha\u{feff}Beta\n",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+}
+
+#[test]
+fn concepts_have_canonical_ids_and_plain_references_without_new_typed_relationships() {
+    let project = Project::new();
+    project.file("README.md", "# Hardware access\n\n[Registry](concepts/registry.md) is the external inventory. A [credential](concepts/credential.md) is distinct from inventory membership.\n");
+    project.entity("concepts/registry.md", "CON-registry", "concept", "", "## Definition\nExternal hardware inventory; membership does not authenticate a terminal. See [Credential](credential.md#definition).\n");
+    project.entity("concepts/credential.md", "CON-credential", "concept", "", "## Definition\nAn authentication credential held separately from [Registry](registry.md).\n");
+    project.entity("capabilities/access.md", "CAP-access", "capability", "", "[Registry](../concepts/registry.md) supplies inventory, while credentials establish identity.\n");
+    project.entity(
+        "requirements/access.md",
+        "REQ-access",
+        "requirement",
+        "specifies: [CAP-access]\n",
+        "A [credential](../concepts/credential.md) is required.\n",
+    );
+    let before = tree(project.directory.path());
+    let (status, valid) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{valid}");
+    let (_, concepts) = project.run(&["list", "--type", "concept", "--text", "inventory"]);
+    assert_eq!(concepts["data"]["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(concepts["data"]["entities"][0]["id"], "CON-registry");
+    let (_, body) = project.text(&["get", "CON-registry"]);
+    assert!(body.contains("[concept]"));
+    assert!(body.contains("External hardware inventory"));
+    let (_, incoming) = project.run(&["backlinks", "CON-registry", "--relation", "reference"]);
+    assert_eq!(incoming["data"]["edges"].as_array().unwrap().len(), 2);
+    let (_, context) = project.run(&[
+        "traverse",
+        "CON-registry",
+        "--direction",
+        "both",
+        "--relation",
+        "reference",
+        "--depth",
+        "2",
+    ]);
+    assert!(
+        context["data"]["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entity| entity["id"] == "CON-credential")
+    );
+    assert_eq!(before, tree(project.directory.path()));
+    project.entity(
+        "bad.md",
+        "CON-bad",
+        "concept",
+        "part_of: [CAP-access]\n",
+        "[Missing concept](concepts/missing.md)\n",
+    );
+    project.entity(
+        "bad-rule.md",
+        "REQ-bad",
+        "requirement",
+        "specifies: [CON-registry]\n",
+        "",
+    );
+    let (status, invalid) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    for code in ["source_type", "target_type", "broken_link"] {
+        assert!(codes(&invalid).contains(&code), "{invalid}");
+    }
+}
+
+#[test]
+fn mermaid_validation_checks_entities_and_entry_page_without_rendering_or_mutation() {
+    let project = Project::new();
+    project.file(
+        "README.md",
+        "# Example\n\n```mermaid\nflowchart LR\n A[Start] --> B[Done]\n```\n",
+    );
+    let body = "# Flow\n\n```mermaid\nsequenceDiagram\n A->>B: Hello\n %% [Not a reference](absent.md)\n```\n\n~~~mermaid title=Lifecycle\nstateDiagram-v2\n [*] --> Open\n Open --> Closed: close\n~~~\n\n````markdown\n```mermaid\nnot-a-real-diagram\n```\n````\n\n    ```mermaid\n    invalid indented example\n    ```\n";
+    project.entity("cap.md", "CAP-a", "capability", "", body);
+    let before = tree(project.directory.path());
+    let (status, report) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{report}");
+    assert_eq!(report["data"]["diagrams"].as_array().unwrap().len(), 3);
+    assert_eq!(report["coverage"]["mermaid_checked"], true);
+    assert_eq!(report["coverage"]["mermaid_scan_complete"], true);
+    assert_eq!(report["coverage"]["mermaid_diagrams_checked"], 3);
+    assert!(
+        report["data"]["diagrams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|diagram| diagram["valid"] == true
+                && diagram["parser"].as_str().unwrap().starts_with("Pele "))
+    );
+    let (_, text) = project.text(&["validate"]);
+    assert!(text.contains("3 Mermaid diagrams"));
+    assert!(text.contains("Diagram: README.md:4:1 [valid] type=flowchart"));
+    assert!(text.contains("Mermaid syntax"));
+    let standalone = Command::new(env!("CARGO_BIN_EXE_intent"))
+        .current_dir(project.directory.path())
+        .env_remove("INTENT_ROOT")
+        .env("PATH", project.directory.path().join("no-external-tools"))
+        .args(["--json", "validate"])
+        .output()
+        .unwrap();
+    assert!(
+        standalone.status.success(),
+        "{}",
+        String::from_utf8_lossy(&standalone.stderr)
+    );
+    let standalone: Value = serde_json::from_slice(&standalone.stdout).unwrap();
+    assert_eq!(standalone["coverage"]["mermaid_diagrams_checked"], 3);
+    assert_eq!(before, tree(project.directory.path()));
+}
+
+#[test]
+fn mermaid_errors_are_located_and_syntax_checks_do_not_run_during_queries() {
+    let project = Project::new();
+    let body = "# Flow\n\n```mermaid\nflowchart LR\n A[Start --> B[End]\n```\n";
+    project.entity("cap.md", "CAP-a", "capability", "", body);
+    for command in [
+        vec!["list", "--body"],
+        vec!["get", "CAP-a"],
+        vec!["refs", "CAP-a"],
+        vec!["traverse", "CAP-a"],
+    ] {
+        let (status, query) = project.run(&command);
+        assert_eq!(status, 0);
+        assert_eq!(query["complete"], true);
+        assert!(!codes(&query).contains(&"mermaid_syntax"));
+        assert_eq!(query["coverage"]["mermaid_checked"], false);
+    }
+    let (status, report) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    let finding = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| finding["code"] == "mermaid_syntax")
+        .unwrap();
+    assert_eq!(finding["location"]["path"], "cap.md");
+    assert_eq!(finding["location"]["line"], 10);
+    assert_eq!(finding["location"]["column"], 15);
+    assert_eq!(finding["entity"], "CAP-a");
+    assert_eq!(report["coverage"]["mermaid_checked"], true);
+    assert_eq!(report["data"]["diagrams"][0]["checked"], true);
+    assert_eq!(report["data"]["diagrams"][0]["valid"], false);
+}
+
+#[test]
+fn unsupported_limited_and_unclosed_mermaid_blocks_are_explicitly_unchecked() {
+    let project = Project::new();
+    project.file(
+        "README.md",
+        "# Example\n```mermaid\nnot-a-real-diagram\n```\n",
+    );
+    project.entity(
+        "large.md",
+        "CAP-large",
+        "capability",
+        "",
+        &format!("```mermaid\nflowchart LR\n%% {}\n```\n", "x".repeat(51_000)),
+    );
+    project.entity(
+        "open.md",
+        "CAP-open",
+        "capability",
+        "",
+        "```mermaid\nsequenceDiagram\n A->>B: Hi\n",
+    );
+    project.entity(
+        "valid.md",
+        "CAP-valid",
+        "capability",
+        "",
+        "```mermaid\nsequenceDiagram\n A->>B: Hi\n```\n",
+    );
+    let (status, report) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    for code in ["mermaid_unsupported", "mermaid_limit", "mermaid_fence"] {
+        assert!(codes(&report).contains(&code), "{report}");
+    }
+    assert_eq!(report["coverage"]["mermaid_checked"], false);
+    assert_eq!(report["coverage"]["mermaid_diagrams"], 4);
+    assert_eq!(report["coverage"]["mermaid_diagrams_checked"], 1);
+    let (_, text) = project.text(&["validate"]);
+    assert!(text.contains("[unchecked]"));
+    assert!(text.contains("Mermaid syntax"));
+    fs::write(project.root().join("README.md"), b"\xff").unwrap();
+    let (_, unreadable) = project.run(&["validate"]);
+    assert_eq!(unreadable["coverage"]["mermaid_scan_complete"], false);
+}
+
+#[test]
+fn mermaid_diagnostics_translate_unicode_columns_and_crlf_entry_page_lines() {
+    let project = Project::new();
+    project.file(
+        "README.md",
+        "# Example\r\n\r\n```mermaid\r\nflowchart LR\r\n A[😀 --> B[End]\r\n```\r\n",
+    );
+    let (status, report) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    let finding = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| finding["code"] == "mermaid_syntax")
+        .unwrap();
+    assert_eq!(finding["location"]["path"], "README.md");
+    assert_eq!(finding["location"]["line"], 5);
+    assert_eq!(finding["location"]["column"], 14);
+    assert!(finding["entity"].is_null());
+}
+
+#[test]
+fn duplicate_entity_ids_do_not_suppress_physical_mermaid_checks() {
+    let project = Project::new();
+    project.entity(
+        "a.md",
+        "CAP-duplicate",
+        "capability",
+        "",
+        "```mermaid\nflowchart LR\n A[Start --> B[End]\n```\n",
+    );
+    project.entity(
+        "b.md",
+        "CAP-duplicate",
+        "capability",
+        "",
+        "```mermaid\nsequenceDiagram\n A->>B: Hello\n```\n",
+    );
+    let (status, report) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&report).contains(&"duplicate_id"));
+    assert!(codes(&report).contains(&"mermaid_syntax"));
+    assert_eq!(report["data"]["diagrams"].as_array().unwrap().len(), 2);
+    assert_eq!(report["coverage"]["mermaid_diagrams_checked"], 2);
+    assert_eq!(report["coverage"]["mermaid_checked"], true);
+}
+
+#[test]
 fn decisions_are_readable_searchable_and_traversable_in_both_directions_without_proving_satisfaction()
  {
     let project = Project::new();
@@ -1288,7 +1594,7 @@ fn default_text_queries_show_scoped_rows_and_original_bodies_without_mutating_fi
     assert!(text.contains("Complete: 2 entities (6/6 entity files loaded)"));
     assert!(text.contains("Checked: metadata, typed relationships\n"));
     assert!(text.contains(
-        "Unchecked: prose consistency, local links, entry page links, JSON Schema declarations\n"
+        "Unchecked: prose consistency, local links, entry page links, JSON Schema declarations, Mermaid syntax\n"
     ));
     assert!(text.contains("ID\tTYPE\tTITLE\tPATH\nREQ-admission\trequirement\tREQ-admission\trequirements/admission.md\n"));
     assert!(!text.contains("Entity: CAP-membership"));

@@ -6,7 +6,8 @@ user to request them. Skip diagrams that add less clarity than compact text;
 there is no diagram quota or requirement for one in every entity.
 
 Store the editable source in a closed `mermaid` fence in the owning entity's
-Markdown body. Keep local lifecycle views with the Capability, and views of
+Markdown body. Use standalone, unquoted fences outside list containers so the
+CLI's small scanner can check them. Keep local lifecycle views with the Capability, and views of
 cross-capability interactions with their governing Requirement. Avoid a separate
 diagram copy that must be maintained alongside the specification.
 
@@ -35,7 +36,8 @@ value in a Capability's abstract state.
   labels and keep participants and branches readable. Split crowded diagrams;
   avoid restating every arrow in prose.
 - Name participants with the specification's actors, capabilities, and external
-  systems. Use their established action names and terminology. Put ordinary
+  systems. Introduce unfamiliar domain roles before the diagram and link their
+  canonical Concept definitions. Use established action names and terminology. Put ordinary
   Markdown links to the relevant entity files outside the fence; labels and arrows
   inside it are not graph references or typed relationships.
 - Give each diagram a clear scope. Say whether it illustrates one scenario or
@@ -97,11 +99,15 @@ and any guarantees beyond this successful trace in the governing specification.
 Intent inspection commands return Mermaid source unchanged as part of entity
 bodies. `intent serve` renders diagrams locally with Pele in the web reader,
 keeping source available and showing rendering failures beside it. Labels and
-arrows do not create graph edges. Use a Mermaid-aware editor or parser for
-additional syntax checks when useful and report the actual check performed.
-A successful `intent validate` does not establish diagram validity or consistency
-with prose; validation support remains a separate tooling decision. A successful
-render also does not establish behavioral correctness.
+arrows do not create graph edges. When a compatible CLI is available, run
+`intent validate` after authoring or changing diagrams. It parses Mermaid fences
+in entities and the entry page with the bundled Pele parser and reports located
+syntax/model errors and unclosed fences. Unsupported types, resource limits, and
+engine failures are explicitly unchecked failures, not successful validation.
+
+These checks need no browser, Node runtime, server, or SVG rendering. A successful
+check establishes parser acceptance, not behavioral correctness or consistency
+with prose. Keep the narrative review separate and report the checks actually run.
 
 Consult Mermaid's [state diagram](https://mermaid.js.org/syntax/stateDiagram.html),
 [flowchart](https://mermaid.js.org/syntax/flowchart.html), and

@@ -63,7 +63,7 @@ enum Command {
         #[arg(long, default_value_t = 2)]
         depth: usize,
     },
-    /// Validate graph invariants, file references, and authored JSON Schema contracts
+    /// Validate graph invariants, file references, JSON Schema contracts, and Mermaid diagrams
     Validate,
 }
 
@@ -237,10 +237,11 @@ fn run(cli: &Cli) -> (Value, u8) {
         }),
         Command::Validate => {
             repository.validate_contracts();
+            repository.validate_mermaid();
             let errors = repository.errors();
             Ok((
                 json!({"valid": errors == 0, "errors": errors, "entities": repository.documents.len(), "edges": repository.edges.len(),
-                    "schemas": repository.schema_checks}),
+                    "schemas": repository.schema_checks, "diagrams": repository.diagram_checks}),
                 json!({"mode": "repository", "semantic_review": false}),
                 false,
             ))

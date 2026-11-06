@@ -159,7 +159,7 @@ impl Snapshot {
                 edges.push(value);
             }
         }
-        let sections: Vec<_> = [(EntityType::Capability, "Capabilities"), (EntityType::Requirement, "Requirements"), (EntityType::Assumption, "Assumptions"), (EntityType::Decision, "Decisions")]
+        let sections: Vec<_> = [(EntityType::Concept, "Concepts"), (EntityType::Capability, "Capabilities"), (EntityType::Requirement, "Requirements"), (EntityType::Assumption, "Assumptions"), (EntityType::Decision, "Decisions")]
             .into_iter().map(|(kind, title)| json!({"type": kind, "title": title, "roots": roots.iter().filter(|&&index| repository.documents[index].metadata.kind == kind).map(|&index| &self.keys[index]).collect::<Vec<_>>()})).collect();
         let files: Vec<_> = self
             .files

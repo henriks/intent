@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 test('the narrative entry page opens first and links into the graph without becoming an entity', async ({ page, request }) => {
   const graph = await (await request.get('/api/graph')).json();
-  expect(graph.entities).toHaveLength(8);
+  expect(graph.entities).toHaveLength(9);
   expect(graph.entry_point).toBeTruthy();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Working together', exact: true })).toHaveCount(1);
@@ -62,6 +62,25 @@ test('Decisions are roots with badges, searchable bodies, and links to and from 
   await page.getByRole('searchbox').fill('stale invitations');
   await expect(page.locator('#navigation .search-result')).toHaveCount(1);
   await expect(page.locator('#navigation .search-result')).toContainText('Use a seven day invitation window');
+});
+
+test('Concepts appear first and their definitions are navigable and searchable', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#navigation .nav-section').first().getByRole('heading')).toContainText('Concepts');
+  const concept = page.locator('#navigation').getByRole('link', { name: /Participant/ });
+  await expect(concept.locator('.type-badge')).toHaveText('Co');
+  await concept.click();
+  await expect(page.getByRole('heading', { name: 'Participant', exact: true })).toBeVisible();
+  await expect(page.locator('#article')).toContainText('Participation is distinct');
+  await page.getByRole('searchbox').fill('proposes');
+  await expect(page.locator('#navigation .search-result')).toHaveCount(1);
+  await expect(page.locator('#navigation .search-result')).toContainText('Participant');
+  await page.reload();
+  await expect(page).toHaveURL(/id=CON-participant/);
+  await expect(page.getByRole('heading', { name: 'Participant', exact: true })).toBeVisible();
+  await page.locator('.page-header').getByRole('link', { name: 'Participant', exact: true }).click();
+  await expect(page).toHaveURL(/id=CAP-membership&section=grant/);
+  await expect(page.locator('#grant')).toBeVisible();
 });
 
 test('roots are grouped by type, the hierarchy expands, and relationships and files are navigable', async ({ page }) => {
@@ -132,6 +151,26 @@ test('search finds body content, Markdown fragment links work, and source stays 
   await expect(page.locator('.source-view[open]')).toContainText('sequenceDiagram');
 });
 
+test('moving the document title preserves validated fragments and duplicate-heading numbering', async ({ page, request }) => {
+  const graph = await (await request.get('/api/graph')).json();
+  const member = graph.entities.find(item => item.id === 'CAP-membership');
+  for (const fragment of ['membership', 'membership-1']) {
+    const link = await (await request.get('/api/link', { params: { source: member.key, destination: `#${fragment}` } })).json();
+    expect(link.fragment).toBe(fragment);
+    await page.goto(`/#id=CAP-membership&section=${fragment}`);
+    await expect(page.locator(`#${fragment}`)).toHaveText('Membership');
+  }
+  await expect(page.locator('.page-header h1')).toHaveAttribute('id', 'membership');
+  await expect(page.locator('#article h2#membership-1')).toBeVisible();
+  await expect(page.locator('.toc').getByRole('link', { name: 'Membership', exact: true })).toHaveAttribute('href', /section=membership-1/);
+  for (const [title, fragment] of [['שָׁלוֹם', 'שָׁלוֹם'], ['Alpha\u0085Beta', 'alpha-beta'], ['Alpha\uFEFFBeta', 'alphabeta']]) {
+    const link = await (await request.get('/api/link', { params: { source: member.key, destination: `#${fragment}` } })).json();
+    expect(link.fragment).toBe(fragment);
+    await page.goto(`/#${new URLSearchParams({ id: 'CAP-membership', section: fragment })}`);
+    await expect(page.locator('#article h2').filter({ hasText: title })).toHaveAttribute('id', fragment);
+  }
+});
+
 test('refresh rereads edited files while preserving the selected stable ID', async ({ page, request }) => {
   const graph = await (await request.get('/api/graph')).json();
   const path = join(graph.root, 'capabilities/membership.md'); const before = await readFile(path, 'utf8');
@@ -147,7 +186,7 @@ test('refresh rereads edited files while preserving the selected stable ID', asy
     await expect(page.locator('.file-path')).toHaveText('capabilities/participation.md');
     await expect(page.locator('#article')).toContainText('Membership survives restart.');
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Membership', exact: true })).toBeVisible();
+    await expect(page.locator('.page-header h1')).toHaveText('Membership');
   } finally {
     if (renamed) await rename(moved, path);
     await writeFile(path, before); await request.get('/api/graph?refresh=true');

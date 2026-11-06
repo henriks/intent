@@ -6,13 +6,15 @@ specification graph and check structural invariants. Implementation follows the
 reconciled intent.
 
 This branch starts v2 from a clean slate. The previous Go application and TUI
-remain in Git history. The working explanation, research, ontology, and authoring
-guidelines are in [v2.md](v2.md). The repository's own specification is in
+remain in Git history. Model rationale and research are in [v2.md](v2.md), which
+links the maintained authoring guidance. The repository's own specification is in
 [specs](specs).
 
 ## Build and run
 
-Rust 1.89 or newer is required.
+Rust 1.89 or newer and a C compiler are required. Cargo builds the bundled
+QuickJS runtime used for Mermaid parsing; Node.js is not needed to build or run
+the executable from the checked-in assets.
 
 ```sh
 cargo build --release --locked
@@ -26,12 +28,19 @@ Use `cargo install --path . --locked` to install the `intent` executable.
 
 ## Specification format
 
+This README defines the implemented format and CLI contract. [v2.md](v2.md)
+records model rationale; the [shared authoring guide](skills/intent-specs/references/authoring.md)
+owns agent writing conventions and links a [complete worked specification](skills/intent-specs/references/example/specs/README.md).
+
 Use `specs/` for new specifications, with one entity per Markdown file in a shallow
 folder for its type. Use descriptive lowercase filenames with hyphens as needed:
 
 ```text
 specs/
   README.md
+  concepts/
+    invitation.md
+    membership.md
   capabilities/
     invitations.md
     membership.md
@@ -75,11 +84,12 @@ Accepting an invitation grants membership in its target project through
 [Membership's Grant action](../capabilities/membership.md#grant).
 ```
 
-The example is schematic: all referenced entities must also exist. There are four
+The example is schematic: all referenced entities must also exist. There are five
 entity types:
 
 | Type | Describes |
 | --- | --- |
+| `concept` | The canonical meaning, role, relationships, and important distinctions of a domain thing |
 | `capability` | A coherent activity through its purpose, abstract state, and actions |
 | `requirement` | An intended outcome, constraint, or invariant |
 | `assumption` | A condition relied upon about the environment |
@@ -107,6 +117,21 @@ conventions rather than a second structured specification language.
 
 IDs are authoritative. Files can be renamed independently of their IDs, provided
 Markdown links to them are updated. Folders do not imply semantic relationships.
+
+### Concepts and domain explanation
+
+Concepts give important domain terms a canonical home, normally under
+`specs/concepts/`, with IDs such as `CON-invitation`. Describe what the thing is,
+its role, relationships, ownership boundaries, and important distinctions. Keep
+behavioral obligations in the capabilities and Requirements that own them.
+Connect Concepts and their uses through ordinary Markdown links; there is no new
+typed relationship or Concept hierarchy.
+
+The entry page connects these definitions into an explanation of the application.
+Capabilities briefly introduce and link unfamiliar terms before relying on them,
+then explain an ordinary flow before protocol details and exceptional cases.
+Validation checks identities and link targets, not whether a term was explained
+clearly or whether definitions contradict each other.
 
 ### Decisions
 
@@ -140,8 +165,9 @@ Queries and validation do not judge whether the selected trade-off is good enoug
 
 Every specification requires a `README.md` at its selected root (`specs/README.md`
 by default). It is a special plain Markdown file with no entity metadata or ID.
-Introduce the application, its actors and main flow, then link its capabilities
-in a useful reading order. Prefer compact text and an overview diagram where
+Introduce the application, its actors and domain Concepts, explaining their roles
+and relationships before linking capabilities in a useful reading order. Explain
+the main flow. Prefer compact text and an overview diagram where
 helpful. Link to detailed rules in their owning entities.
 
 The web reader opens this introduction first. It is excluded from entity counts,
@@ -167,6 +193,7 @@ intent serve
 
 # List metadata, or search all terms across ID, title, and body.
 intent list
+intent list --type concept
 intent list --type requirement
 intent list --text "partial results" --body
 
@@ -177,6 +204,7 @@ intent get CAP-querying
 intent refs REQ-partial-results
 intent backlinks CAP-querying
 intent backlinks CAP-querying --relation specifies
+intent backlinks CON-entity --relation reference
 intent refs REQ-partial-results --relation refines,assumes
 
 # Find spec references to a native contract file (path relative to the working directory).
@@ -195,7 +223,7 @@ intent validate --json --pretty
 ```
 
 Relations can be repeated or comma-separated. The available names are `part_of`,
-`specifies`, `refines`, `assumes`, and `reference`. With no filter, edge queries and
+`specifies`, `refines`, `assumes`, `addresses`, and `reference`. With no filter, edge queries and
 traversals include every kind. Traversal defaults to both directions and depth 2;
 depth 0 returns the root and its boundary edges. `get` and entity-rooted queries
 require an exact ID; duplicate IDs are ambiguous, including when a Markdown link
@@ -266,8 +294,8 @@ For example, a successful validation response can be:
 ```text
 Root: /project/specs
 Scope: validate
-Valid: 14 entities, 31 edges, 0 schema sources (14/14 entity files loaded)
-Checked: metadata, typed relationships, local links, entry page links, JSON Schema declarations
+Valid: 18 entities, 62 edges, 1 schema source, 1 Mermaid diagram (18/18 entity files loaded)
+Checked: metadata, typed relationships, local links, entry page links, JSON Schema declarations, Mermaid syntax
 Unchecked: prose consistency, application $ref, payloads, OpenAPI
 ```
 
@@ -340,10 +368,10 @@ port, or `--port 0` for an available one. Stop it with Ctrl-C. Startup failures 
 to stderr with exit code 2. `--json` and `--pretty` are inspection output options
 and are rejected by `serve`.
 
-The sidebar groups hierarchy roots into **Capabilities**, **Requirements**,
-**Assumptions**, and **Decisions**, in that order. Capability roots have no resolved
+The sidebar groups hierarchy roots into **Concepts**, **Capabilities**,
+**Requirements**, **Assumptions**, and **Decisions**, in that order. Capability roots have no resolved
 `part_of` parent; Requirement roots have no resolved `refines` parent; all
-Assumptions and Decisions are roots. `addresses` does not imply containment.
+Concepts, Assumptions, and Decisions are roots. `addresses` does not imply containment.
 Roots sort by title, then ID and source path. Empty sections remain
 visible. Expand entries to follow composition children and refinements. Shared
 children may appear under several parents; a branch return is a `↩` backreference.
@@ -371,8 +399,10 @@ Rendering a diagram does not establish consistency with the specification.
 Local Markdown links open other entities or supporting files, including section
 fragments. Native JSON/YAML contracts are syntax highlighted and show backlinks.
 Files under the specification root and explicitly referenced native files are
-available; arbitrary filesystem paths are rejected. Text files have a 4 MiB
-reader limit, and images an 8 MiB limit. Source Markdown remains available, and
+available; arbitrary filesystem paths are rejected. Supporting text files have a
+4 MiB reader limit, and images an 8 MiB limit. Entity bodies and the introduction
+are loaded into the graph snapshot without a size limit; the supporting-file
+limit does not bound snapshot memory or browser rendering. Source Markdown remains available, and
 HTML is sanitized before display. All rendering assets are bundled; no CDN or
 second rendering service is required.
 
@@ -411,7 +441,7 @@ Fragments identify Markdown headings. The supported heading convention is:
 Fragment matching is case-sensitive after URL decoding. Setext headings, custom
 heading attributes, raw HTML anchors, and fragments in non-Markdown files are not
 supported. Ordinary local file links are
-checked for existence. A fragment into an external Markdown file is checked by
+checked for regular-file targets; directories are invalid destinations. A fragment into an external Markdown file is checked by
 reading its headings, without adding it to the specification graph.
 
 ## Mermaid diagrams
@@ -431,12 +461,35 @@ open questions explicit. Diagram participants should describe domain roles or
 external boundaries rather than prescribe internal classes, tables, or services.
 
 Inspection commands return Mermaid blocks as original Markdown. The web reader
-renders them with Pele. `intent validate` does not check Mermaid syntax, and
-diagram labels and arrows do not create graph relationships.
+renders them with Pele. `intent validate` checks fences in loaded entity bodies
+and the root `README.md` using the same bundled [Pele parser](https://pele.run/api#parse),
+without rendering or starting Node, Chrome, or a server. Diagram labels and arrows
+do not create graph relationships.
 Put ordinary file links outside the fence so the reference checker can see them.
 See the skill's [diagram guide](skills/intent-specs/references/diagrams.md) for a
-sequence example and authoring guidance. CLI syntax validation remains a separate
-future decision.
+sequence example and authoring guidance.
+
+Recognized blocks use standalone, unquoted backtick or tilde fences with fewer
+than four leading spaces and `mermaid` as their first info word. List/blockquote
+containers are outside this scanner's supported subset. It skips indented code
+and examples nested inside another fence. Unclosed Mermaid fences fail validation. Parser syntax/model errors have
+file locations translated from the diagram into the Markdown, including front
+matter offsets. This checks parser acceptance, not behavioral correctness or
+agreement with prose. It does not validate other Mermaid implementations or
+guarantee that SVG layout will succeed.
+
+`data.diagrams` reports each block's source, parser version, detected diagram type,
+and `checked`/`valid` flags. Text output includes `Diagram` rows. Unsupported types,
+parser limits, and engine failures are explicit unchecked errors and make validation
+fail; they are not mislabeled syntax errors. Pele's default 50,000-character and
+edge/nesting limits apply; the embedded engine also limits memory to 64 MiB and
+execution to two seconds per parser operation.
+
+Coverage exposes `mermaid_scan_complete`, the number of recognized
+`mermaid_diagrams`, and `mermaid_diagrams_checked`. `mermaid_checked` is true only
+after validation can scan the inputs completely and check every block; a diagnosed
+syntax error is checked but invalid. Queries scan as their existing load mode
+requires, preserve source, and do not run this parser.
 
 ## Validation
 
@@ -530,7 +583,8 @@ metadata reads and selected-body loading:
 - Edge queries restricted to typed relationships also read only front matter.
 - Search, full edge queries, traversal, and validation read each entity body once
   and scan file references, plain section headings, and labelled schema blocks
-  without rendering. Only `validate` checks the collected schema contracts.
+  without rendering. Only `validate` checks collected schema contracts and
+  parses Mermaid diagrams.
 - IDs, paths, outgoing edges, and incoming edges are indexed in memory. Hierarchy
   checks use iterative DFS so deep chains do not depend on call-stack depth.
 - Each invocation rebuilds from files. There is no persistent cache or index to

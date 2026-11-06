@@ -7,6 +7,11 @@ await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, sourcemap
   supported: { 'template-literal': false },
   target: 'es2022', format: 'esm', outfile: 'dist/app.js', legalComments: 'external' });
 const notices = [];
+const pele = JSON.parse(await readFile('node_modules/pele/package.json', 'utf8'));
+await build({ entryPoints: ['src/mermaid-check.js'], bundle: true, minify: true,
+  supported: { 'template-literal': false }, target: 'es2022', format: 'iife',
+  outfile: 'dist/mermaid-check.js', legalComments: 'external' });
+await writeFile('dist/mermaid-version.txt', `Pele ${pele.version}`);
 for (const name of ['pele', 'marked', 'dompurify', 'highlight.js']) {
   const directory = `node_modules/${name}`;
   const pkg = JSON.parse(await readFile(`${directory}/package.json`, 'utf8'));

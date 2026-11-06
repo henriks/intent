@@ -53,6 +53,24 @@ boundaries. A single activity can span several modules, and one module can mix
 unrelated activities. Look for a coherent purpose and independently explainable
 behavior.
 
+## Establish the domain before protocols
+
+Identify the important domain things, actors, and neighboring systems. Explain
+what each is, what it owns or supplies, and distinctions the behavior relies on.
+Give their definitions canonical Concept files, and connect them in the entry
+page with ordinary Markdown links. Apply the relevance gate to domain facts too;
+do not invent authority, ownership, or lifecycle guarantees to fill an explanation.
+
+For the Registry example, "supplies hardware IDs" does not explain that it is an
+external hardware inventory, distinct from the authenticator's credentials and
+enrollment permissions. Introduce those roles before query protocols and cleanup
+rules. Interview the user about missing domain relationships before expanding
+exception catalogs.
+
+Use the shared narrative guide's unfamiliar-reader prompt. A reviewer who can
+infer a model after searching every file has demonstrated a different ability
+from a newcomer being taught it clearly by the intended reading path.
+
 ## Shared dependency audit
 
 Audit shared behavior after tracing the first representative flow and before

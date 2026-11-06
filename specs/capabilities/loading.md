@@ -7,7 +7,13 @@ part_of: [CAP-inspection]
 
 ## Purpose
 
-Build a queryable account of the current entity files with explicit diagnostics.
+Build a queryable account of a [specification](../concepts/specification.md) with
+explicit diagnostics. Its [entities](../concepts/entity.md) have stable identities;
+supporting documents such as the introduction are not entities.
+
+An ordinary read selects the root, discovers files, loads the information needed
+by the operation, then resolves relationships. It retains usable descriptions
+while reporting files or links it cannot interpret.
 
 ## State
 
@@ -16,7 +22,7 @@ path indexes, and load findings. Each entity has a stable ID, type, title, typed
 relationship lists, and an optional original body. Bodies are loaded only when
 needed by the operation. There is no persistent index.
 
-Entity types are capability, requirement, assumption, and decision. A Decision
+Entity types are concept, capability, requirement, assumption, and decision. A Decision
 records a chosen approach, rationale, and relevant limits. It uses `addresses`
 to link to one or more Requirements. Its body remains ordinary Markdown.
 

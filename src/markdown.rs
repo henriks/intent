@@ -12,6 +12,7 @@ pub struct Markdown {
     pub anchors: BTreeSet<String>,
     pub issues: Vec<(usize, &'static str)>,
     pub schemas: Vec<SchemaBlock>,
+    pub diagrams: Vec<DiagramBlock>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -28,13 +29,21 @@ pub struct SchemaBlock {
     pub closed: bool,
 }
 
+#[derive(Debug)]
+pub struct DiagramBlock {
+    pub content: String,
+    pub offset: usize,
+    pub closed: bool,
+}
+
 struct Fence {
     marker: u8,
     count: usize,
     schema: Option<SchemaBlock>,
+    diagram: Option<DiagramBlock>,
 }
 
-/// Scan only our file-reference syntax, headings, and code delimiters.
+/// Scan only our file-reference syntax, headings, and labelled code blocks.
 /// This deliberately does not parse or render general Markdown.
 pub fn inspect(body: &str) -> Markdown {
     let mut result = Markdown::default();
@@ -51,12 +60,19 @@ pub fn inspect(body: &str) -> Markdown {
                 && marker_len >= opening.count
                 && trimmed[marker_len..].trim().is_empty()
             {
-                if let Some(mut schema) = fence.take().unwrap().schema {
+                let opening = fence.take().unwrap();
+                if let Some(mut schema) = opening.schema {
                     schema.closed = true;
                     result.schemas.push(schema);
                 }
+                if let Some(mut diagram) = opening.diagram {
+                    diagram.closed = true;
+                    result.diagrams.push(diagram);
+                }
             } else if let Some(schema) = &mut opening.schema {
                 schema.content.push_str(line);
+            } else if let Some(diagram) = &mut opening.diagram {
+                diagram.content.push_str(line);
             }
             offset += line.len();
             continue;
@@ -80,6 +96,13 @@ pub fn inspect(body: &str) -> Markdown {
                     offset: offset + line.len(),
                     closed: false,
                 }),
+                diagram: (trimmed[marker_len..].split_whitespace().next() == Some("mermaid")).then(
+                    || DiagramBlock {
+                        content: String::new(),
+                        offset: offset + line.len(),
+                        closed: false,
+                    },
+                ),
             });
             offset += line.len();
             continue;
@@ -110,12 +133,13 @@ pub fn inspect(body: &str) -> Markdown {
         scan_links(line, offset, &mut result);
         offset += line.len();
     }
-    if let Some(Fence {
-        schema: Some(schema),
-        ..
-    }) = fence
-    {
-        result.schemas.push(schema);
+    if let Some(opening) = fence {
+        if let Some(schema) = opening.schema {
+            result.schemas.push(schema);
+        }
+        if let Some(diagram) = opening.diagram {
+            result.diagrams.push(diagram);
+        }
     }
     result
 }

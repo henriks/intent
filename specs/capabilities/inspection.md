@@ -9,6 +9,11 @@ title: Inspect a specification graph
 Let an agent understand and revise a software specification through queries and
 structural feedback, while the agent edits its source files directly.
 
+A [specification](../concepts/specification.md) states agreed product intent. Its
+[graph](../concepts/graph.md) connects domain definitions, activities, obligations,
+reliance, and choices. Inspection lets an agent read and question that account;
+it does not establish its meaning or completeness.
+
 ## Structure
 
 [Loading](loading.md) reads entity files. [Querying](querying.md) retrieves their

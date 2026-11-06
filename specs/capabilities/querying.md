@@ -10,6 +10,14 @@ part_of: [CAP-inspection]
 Provide an agent with the content, references, and context needed to reason about
 an intent revision.
 
+An agent starts from a [specification entity](../concepts/entity.md), reads its
+meaning, and follows the [graph](../concepts/graph.md) to related descriptions.
+Concept references explain vocabulary; other links expose governing obligations,
+chosen approaches, and environmental reliance. Queries return the available data
+with its scope, rather than deciding whether the combined behavior is correct.
+The [CLI contract](../requirements/cli-contract.md) supplies exact command options
+and defaults, and [output](../requirements/output.md) defines returned projections.
+
 ## State
 
 Loaded entities and distinct typed and file-reference edges, with incoming and
@@ -52,6 +60,8 @@ native contracts or Mermaid blocks.
 Gather reachable entities and their bodies in the chosen direction and edge
 kinds up to a requested depth. Expose edges that would cross the depth boundary.
 Do not traverse missing, invalid, or ambiguous edges. Cycles must terminate.
+Default to both directions, all edge kinds, and depth 2. At depth zero include
+the starting entity and report qualifying edges to omitted entities as boundaries.
 
 ## Example
 

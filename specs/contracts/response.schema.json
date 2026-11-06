@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Common Intent v2 inspection response envelope",
+  "description": "Validates the shared envelope, findings and coverage. Command-specific scope and data are described by REQ-output, not fully validated by this schema. Not a serve response schema.",
+  "type": "object",
+  "required": ["version", "command", "root", "scope", "ok", "complete", "coverage", "data", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 2 },
+    "command": { "enum": ["list", "get", "refs", "backlinks", "traverse", "validate"] },
+    "root": { "type": ["string", "null"] },
+    "scope": { "type": "object" },
+    "ok": { "type": "boolean" },
+    "complete": { "type": "boolean" },
+    "coverage": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/coverage" }] },
+    "data": { "type": ["object", "null"] },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "coverage": {
+      "type": "object",
+      "required": ["files_discovered", "entities_loaded", "metadata_checked", "typed_relationships_checked", "markdown_references_checked", "entry_point_checked", "json_schemas_checked", "schema_files_discovered", "schema_sources", "schema_sources_checked", "mermaid_checked", "mermaid_scan_complete", "mermaid_diagrams", "mermaid_diagrams_checked", "schema_references_checked", "payloads_checked", "openapi_checked"],
+      "additionalProperties": false,
+      "properties": {
+        "files_discovered": { "$ref": "#/$defs/count" },
+        "entities_loaded": { "$ref": "#/$defs/count" },
+        "schema_files_discovered": { "$ref": "#/$defs/count" },
+        "schema_sources": { "$ref": "#/$defs/count" },
+        "schema_sources_checked": { "$ref": "#/$defs/count" },
+        "mermaid_diagrams": { "$ref": "#/$defs/count" },
+        "mermaid_diagrams_checked": { "$ref": "#/$defs/count" },
+        "metadata_checked": { "type": "boolean" },
+        "typed_relationships_checked": { "type": "boolean" },
+        "markdown_references_checked": { "type": "boolean" },
+        "entry_point_checked": { "type": "boolean" },
+        "json_schemas_checked": { "type": "boolean" },
+        "mermaid_checked": { "type": "boolean" },
+        "mermaid_scan_complete": { "type": "boolean" },
+        "schema_references_checked": { "type": "boolean" },
+        "payloads_checked": { "type": "boolean" },
+        "openapi_checked": { "type": "boolean" }
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": ["path", "line", "column"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "field": { "type": "string" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["severity", "code", "message", "location"],
+      "additionalProperties": false,
+      "properties": {
+        "severity": { "const": "error" },
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "location": { "$ref": "#/$defs/location" },
+        "entity": { "type": "string" },
+        "related": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
