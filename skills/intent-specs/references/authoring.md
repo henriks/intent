@@ -13,6 +13,7 @@ For example:
 
 ```text
 specs/
+  README.md
   capabilities/
     invitations.md
     membership.md
@@ -49,6 +50,22 @@ Do not add front matter fields such as `status`, `confidence`, `evidence`, or
 `verified_by`: the current schema rejects unknown fields. Place relevant context,
 rationale, examples, and open questions in the body. Investigation notes and
 coverage records that are not entities belong outside the specification root.
+
+## Required entry page
+
+Create `README.md` at the specification root (`specs/README.md` by default).
+It is plain Markdown, with no front matter, entity type, or ID. The web reader
+opens it first; validation reports its absence and checks its local links.
+
+Give a new reader a compact narrative: the application's purpose, actors, and main
+flow; introduce its capabilities with contextual links in a useful reading order.
+Use an overview diagram where it helps explain how the activities fit together.
+Signpost important shared rules and assumptions. A generated entity inventory
+does not replace this introduction.
+
+Keep detailed obligations in their owning entities and link to them. Maintain the
+entry page as the model evolves; review the reading path from it before finishing.
+It has no typed relationships and does not replace a top-level Capability.
 
 Use readable IDs, commonly `CAP-...`, `REQ-...`, and `ASM-...`; the explicit type,
 not the prefix, determines meaning. Folders provide browsing locality only.
@@ -325,5 +342,6 @@ scope. Identify coverage limits and unresolved choices explicitly. Structural
 validation can establish graph integrity, not these semantic conclusions.
 
 Read once as a person new to the application: can they follow purpose, diagrams,
-actions, and linked Requirements without reconstructing the graph? Check for
-missing visual explanations and contextual links, and shorten repetitive prose.
+actions, and linked Requirements from the entry page without reconstructing the
+graph? Check for missing visual explanations and contextual links, and shorten
+repetitive prose.

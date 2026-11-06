@@ -26,6 +26,12 @@ Bind to localhost and print its URL. Use port 7331 by default; `--port` selects
 another port and zero selects an available port. Ctrl-C stops the server. The
 reader works with bundled assets, without an external rendering service or CDN.
 
+Open the root `README.md` introduction first. It narrates the application and links
+into its capabilities, without becoming an entity. Keep Introduction and Graph
+overview navigation available. If the entry page is missing, show the graph and
+the missing-file finding; if it is unreadable, show the read error and keep graph
+navigation available.
+
 Root sections are Capabilities, Requirements, and Assumptions, in that order.
 Capabilities without a resolved `part_of` parent and Requirements without a
 resolved `refines` parent are hierarchy roots. Assumptions are roots because they

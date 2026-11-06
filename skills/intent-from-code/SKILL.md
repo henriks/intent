@@ -35,6 +35,11 @@ especially sequences for interactions and state diagrams for lifecycles.
 When identifying external interfaces, read
 [interface discovery and contracts](references/interfaces.md) for inferring
 missing definitions and producing OpenAPI, JSON Schema, or other suitable contracts.
+When executable conformance work is explicitly in scope, read
+[conformance guidance](references/conformance.md). Building adapters, a new suite,
+or CI integration is an extension of reconstruction work; identify when it would
+help without making it a default deliverable. Existing tests and small controlled
+observations remain useful discovery tools.
 
 ## Workflow
 
@@ -50,9 +55,12 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
    observed fields and behavior from unconfirmed constraints and user decisions.
    Before drafting each external operation, establish its compatibility matrix
    using the coverage reference; extend it as investigation reveals distinctions.
+   Start with one representative end-to-end flow before expanding the corpus.
 3. **Propose a behavioral model.** Group coherent activities into candidate
    capabilities, with shared terminology, abstract state, and actions. Identify
    local rules, global invariants, compositions, and environmental assumptions.
+   Establish object kinds, creation paths, and permitted transitions before
+   proposing counterexamples; use reachable states and in-scope action sequences.
    Sketch nontrivial interactions and lifecycles for discussion. Use the source as
    evidence without copying its component decomposition.
 4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
@@ -62,6 +70,8 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
    unknowns stay open; do not invent answers to finish the set.
    Walk through diagrams with the user and refine them alongside compact text.
    Weave governing Requirement links into the relevant capability explanations.
+   Maintain the required root `README.md` as the model takes shape: narrate the
+   application and introduce its capabilities in a useful reading order.
    Classify consequential observations as contracts, intended guarantees,
    mechanisms, or suspected defects using the discovery reference. Resolve
    outcome-changing interpretations with the user; observability alone does not
@@ -77,8 +87,9 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
    obligations and invented constraints. Review boundary cases, failure ordering,
    and overlapping operations. Review human readability too: focused diagrams,
    compact text, and contextual links. Structural validation does not establish this
-   reconciliation. Resolve material ambiguities or report them as gaps. Declare
-   completion only for the agreed covered scope.
+   reconciliation. Prefer a fresh-context reader given only the intended handoff
+   artifacts. Resolve material ambiguities or report them as gaps. Qualify readiness
+   by the evidence actually obtained and the agreed covered scope.
 
 ## Interaction and authority
 
@@ -102,6 +113,9 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
 
 ## Deliverables
 
+- A required `README.md` at the specification root: a compact narrative entry page
+  with capability links and an overview diagram where useful. It is plain Markdown,
+  without entity metadata. Review the specification starting from this page.
 - Capability, Requirement, and Assumption files under the agreed specification
   root, normally in `specs/capabilities/`, `specs/requirements/`, and
   `specs/assumptions/`, following the shared filename guidance. Use these type
@@ -113,7 +127,9 @@ missing definitions and producing OpenAPI, JSON Schema, or other suitable contra
   evidence there, rather than making source paths necessary to understand the
   normative specification.
 - A final account of scope covered, external contracts, intentional differences,
-  unresolved gaps or delegated choices, and structural validation performed.
+  unresolved gaps or delegated choices, and checks performed. Distinguish document
+  review, observations of the existing application, and independent reconstruction
+  evidence; report unperformed checks rather than implying practical readiness.
 
 Do not implement the replacement or refactor the original as part of this skill
 unless the user also requests that work.

@@ -77,13 +77,22 @@ pages expose other relationships, local links, contracts, and findings. Search
 includes entity bodies. Use Refresh after external edits and Ctrl-C to stop the
 server. It does not accept `--json` or `--pretty`.
 
+Every specification requires a plain Markdown `README.md` at its root. The reader
+opens it first; Introduction and Graph overview provide both reading paths.
+`validate` reports its absence and checks its local links. Metadata-only commands
+check presence without reading the body; `coverage.entry_point_checked` identifies
+full checks. It is not an entity or a target ID for queries, and CLI edge queries
+remain entity-scoped. Missing introductions leave available entities queryable
+with partial status. Create a useful narrative entry page when authoring specs.
+
 Inspection commands return Mermaid blocks as original body text. The web reader
 renders them locally with Pele and keeps source available, including on rendering
 failure. Their contents do not create graph edges, and `validate` does not check
 Mermaid syntax or diagram semantics.
 
 `validate` also checks recognized JSON Schema contracts: `*.schema.json`,
-`*.schema.yaml`, and `*.schema.yml` under the root or linked by entities, and closed
+`*.schema.yaml`, and `*.schema.yml` under the root or linked by entities or the
+entry page, and closed
 `json-schema` or `yaml-schema` fences in entity bodies. Other commands do not run
 these checks. Prefer explicit `$schema` dialects; an omission defaults to Draft
 2020-12 and is reported. Inspect the `Schema` and embedded `resource` lines for

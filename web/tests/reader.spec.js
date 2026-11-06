@@ -2,6 +2,42 @@ import { test, expect } from '@playwright/test';
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+test('the narrative entry page opens first and links into the graph without becoming an entity', async ({ page, request }) => {
+  const graph = await (await request.get('/api/graph')).json();
+  expect(graph.entities).toHaveLength(7);
+  expect(graph.entry_point).toBeTruthy();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Working together', exact: true })).toHaveCount(1);
+  await expect(page.locator('#article .diagram svg')).toHaveCount(1);
+  await expect(page.locator('#introduction-link')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#article').getByRole('link', { name: 'Invitations', exact: true }).click();
+  await expect(page).toHaveURL(/id=CAP-invitations&section=accept/);
+  await expect(page.getByRole('heading', { name: 'Invitations', exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Document context' })).toContainText('Introduction');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Working together', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Graph overview', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Specification overview', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Introduction', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Working together', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Participation', exact: true }).click();
+  await expect(page).toHaveURL(/section=participation/);
+});
+
+test('a missing entry page reports the gap while keeping the graph available', async ({ page, request }) => {
+  const graph = await (await request.get('/api/graph')).json();
+  const original = join(graph.root, 'README.md'); const moved = join(graph.root, 'README.txt');
+  await rename(original, moved);
+  try {
+    await request.get('/api/graph?refresh=true');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Specification overview', exact: true })).toBeVisible();
+    await expect(page.locator('#introduction-link')).toBeHidden();
+    await page.getByRole('link', { name: /Structural findings/ }).click();
+    await expect(page.locator('.finding')).toContainText(['Missing specification entry point']);
+  } finally { await rename(moved, original); await request.get('/api/graph?refresh=true'); }
+});
+
 async function openInvitations(page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Expand Workspace', exact: true }).click();

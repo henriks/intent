@@ -53,6 +53,9 @@ entity type or scenario specification format.
   transient? What creates, changes, expires, or removes each kind of state?
 - What are the valid actions and their inputs, preconditions, effects, outputs,
   and relevant unchanged state?
+- Which object kinds are distinct, how are they created, and can their kind change?
+  Can each proposed counterexample start from a reachable state and proceed through
+  supported actions or explicitly in-scope failure/adversarial conditions?
 
 Express this as abstract domain state and behavior. Database schemas and caches
 can reveal the answers, but their incidental representation is not the contract.
@@ -150,6 +153,14 @@ resolved or explicitly delegated or excluded within the agreed boundary. Apply
 the reconstruction test below as part of that review. If new findings appear,
 continue the cycle. If user input or evidence remains unavailable, preserve and
 report the gap rather than treating repeated reviews as a substitute for it.
+
+Prefer a fresh-context review supplied only the current entry page, entities,
+contracts, and implementation-independent conformance artifacts where available.
+Exclude original code and source-bearing discovery notes. Ask the reader to
+derive concrete flows, permitted outcomes, failures, and boundary decisions;
+record every ambiguity that would change an implementation. If this review is
+unavailable, report that limit. A later representative implementation can provide
+stronger evidence and requires its own agreed scope.
 
 ## Final reconstruction test
 

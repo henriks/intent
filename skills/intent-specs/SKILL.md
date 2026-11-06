@@ -26,7 +26,8 @@ to match accidental behavior.
 
 ## Working approach
 
-1. Identify the requested scope and existing specification root. Read the relevant
+1. Identify the requested scope and existing specification root. Read its required
+   `README.md` entry page, then the relevant
    entities and definitions. Reuse their stable identities and terminology.
 2. Establish the intended behavior from the user's request and accepted intent.
    Ask about material gaps or contradictions. A decision already supplied by the
@@ -39,7 +40,8 @@ to match accidental behavior.
    `requirements/`, `assumptions/`) under the specification root. Edit the smallest
    coherent set of text files, including affected links,
    refinements, assumptions, and rationale. Keep the current system consistent;
-   Git records the sequence of changes.
+   Git records the sequence of changes. Create or maintain the root `README.md`
+   as a compact narrative introducing and linking the capabilities.
 5. Use queries when discovering references or reviewing impact would otherwise
    require reconstructing the graph manually. After a coherent batch of edits,
    run structural validation when a compatible CLI is available.

@@ -24,6 +24,12 @@ representative operations far enough to understand their state changes, outcomes
 and failure behavior. Read implementation detail to discover behavior, then
 translate it into the application's vocabulary.
 
+Begin with one representative end-to-end flow and its domain invariants before
+expanding the corpus. Trace it through the existing application; run existing
+tests or a small controlled example where practical. Record which conclusions
+come from source inspection and which were observed during execution. A large
+internally consistent fixture set does not establish fidelity to the application.
+
 When an interface lacks a solid definition, follow the
 [interface discovery workflow](interfaces.md). Recover candidate contracts from
 entry points, callers, validation, serialization, tests, and controlled observations.
@@ -77,6 +83,12 @@ affect an established contract; record that conflict rather than forcing a singl
 label. Observability alone does not make a mechanism or suspected defect a
 requirement.
 
+Before escalating a counterexample, establish the relevant kinds of object, their
+creation paths, and whether their kinds or states can change. Supply a reachable
+starting state and a supported action sequence, or an explicitly in-scope failure
+or adversarial condition. An arbitrary database mutation does not establish a
+supported workflow. Uncertain reachability is a domain-model question first.
+
 When interpretations would produce different replacement behavior, present the
 concrete input or interleaving and its alternative outcomes to the user. Record
 the selected guarantee precisely. Do not strengthen a narrow invariant into a
@@ -102,6 +114,10 @@ ask a focused question. For example:
 
 This question distinguishes an observed invariant from an unconfirmed global
 guarantee. It does not ask the user to explain internal helper functions.
+
+Investigate related paths, then group consequential choices into a coherent
+interview round. Keep the questions small and connected; avoid repeatedly
+interrupting the user with speculative edge cases from the same unsettled model.
 
 For each important activity, explore:
 
@@ -164,6 +180,11 @@ documentation location or a file such as
 - Coverage status, review rounds and their material findings, corrections and
   follow-up checks, and validation results, including unavailable tools.
 
+Maintain one authoritative current view of scope, decisions, coverage, blockers,
+and checks performed. Update stale tables and completion claims when findings
+change. Keep the chronological journal separate or below that current view;
+historical notes must not compete with it as the current status.
+
 Reference authoritative entity IDs instead of duplicating their requirements.
 The record supports the process; it is not an extra source of binding policy.
 On resumption, read it and inspect the current linked specs before asking resolved
@@ -187,3 +208,9 @@ that it has no behavior. Completion requires material gaps to be resolved,
 deliberately delegated within explicit constraints, or excluded by the agreed
 scope. The conclusion is reconstruction sufficiency for that scope, not a proof
 of exhaustive correctness for every conceivable environment.
+
+Report evidence separately: structural consistency, source-based characterization,
+actual execution against the original, and fresh-context reconstruction review.
+State the scope and limits of each, including unavailable or unperformed checks.
+Use a qualified label such as "reviewed specification candidate" when appropriate;
+case counts and repeated author reviews alone do not establish practical readiness.

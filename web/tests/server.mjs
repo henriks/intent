@@ -11,6 +11,8 @@ const root = join(temporary, 'Northstar', 'specs');
 function file(path, text) { const target = join(root, path); mkdirSync(resolve(target, '..'), { recursive: true }); writeFileSync(target, text); }
 function entity(path, id, type, title, fields, body) { file(path, `---\nid: ${id}\ntype: ${type}\ntitle: ${title}\n${fields}---\n${body}`); }
 
+file('README.md', '# Working together\n\nPeople join a workspace through [Invitations](capabilities/invitations.md#accept), then participate through [Membership](capabilities/membership.md).\n\n## Participation\n\n```mermaid\nsequenceDiagram\n    actor Person\n    participant Invitations\n    participant Membership\n    Person->>Invitations: Accept\n    Invitations->>Membership: Grant\n```\n');
+
 entity('capabilities/workspace.md', 'CAP-workspace', 'capability', 'Workspace', '', '## Purpose\n\nLet people work together through invitations and membership.\n\n[Invitations](invitations.md#accept) and [Membership](membership.md) define participation.\n');
 entity('capabilities/invitations.md', 'CAP-invitations', 'capability', 'Invitations', 'part_of: [CAP-workspace]\n', `## Purpose
 

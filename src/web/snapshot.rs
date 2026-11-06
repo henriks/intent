@@ -119,7 +119,7 @@ impl Snapshot {
                 entity
             })
             .collect();
-        let edges: Vec<_> = repository
+        let mut edges: Vec<_> = repository
             .edges
             .iter()
             .map(|edge| {
@@ -138,6 +138,27 @@ impl Snapshot {
                 value
             })
             .collect();
+        let entry_point = repository
+            .entry_point
+            .as_ref()
+            .and_then(|entry| self.paths.get(&entry.path));
+        if let Some(source_key) = entry_point {
+            for reference in &repository.entry_references {
+                let mut value = serde_json::to_value(&reference.edge).unwrap();
+                value["source_key"] = source_key.clone().into();
+                value["target_key"] = reference
+                    .target
+                    .filter(|_| reference.edge.resolution == Resolution::Resolved)
+                    .map(|index| self.keys[index].as_str())
+                    .into();
+                if let Some(destination) = &reference.edge.destination
+                    && let Ok(link) = self.link(source_key, destination)
+                {
+                    value["file_key"] = link["key"].clone();
+                }
+                edges.push(value);
+            }
+        }
         let sections: Vec<_> = [(EntityType::Capability, "Capabilities"), (EntityType::Requirement, "Requirements"), (EntityType::Assumption, "Assumptions")]
             .into_iter().map(|(kind, title)| json!({"type": kind, "title": title, "roots": roots.iter().filter(|&&index| repository.documents[index].metadata.kind == kind).map(|&index| &self.keys[index]).collect::<Vec<_>>()})).collect();
         let files: Vec<_> = self
@@ -145,7 +166,7 @@ impl Snapshot {
             .iter()
             .map(|(key, path)| self.file_metadata(key, path))
             .collect();
-        json!({"root": store::path_text(&repository.root), "revision": self.revision,
+        json!({"root": store::path_text(&repository.root), "revision": self.revision, "entry_point": entry_point,
             "entities": entities, "edges": edges, "sections": sections, "files": files,
             "findings": repository.findings, "complete": repository.errors() == 0,
             "coverage": repository.coverage()})
@@ -182,6 +203,13 @@ impl Snapshot {
             return Ok(document);
         }
         let path = self.files.get(key).ok_or("Unknown document")?;
+        if let Some(entry) = &self.repository.entry_point
+            && &entry.path == path
+        {
+            let mut document = self.file_metadata(key, path);
+            document["body"] = entry.body.as_deref().into();
+            return Ok(document);
+        }
         if path.canonicalize().ok().as_ref() != Some(path) {
             return Err("The file target changed; refresh the specification".into());
         }
@@ -201,7 +229,8 @@ impl Snapshot {
 
     fn file_metadata(&self, key: &str, path: &Path) -> Value {
         json!({"key": key, "kind": "file", "name": path.file_name().unwrap_or_default().to_string_lossy(),
-            "path": store::display_path(&self.repository.root, path), "language": language(path), "schema": store::is_schema_file(path)})
+            "path": store::display_path(&self.repository.root, path), "language": language(path), "schema": store::is_schema_file(path),
+            "entry_point": self.repository.entry_point.as_ref().is_some_and(|entry| entry.path == path)})
     }
 
     pub fn link(&self, source: &str, destination: &str) -> Result<Value, String> {

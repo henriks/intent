@@ -31,6 +31,7 @@ folder for its type. Use descriptive lowercase filenames with hyphens as needed:
 
 ```text
 specs/
+  README.md
   capabilities/
     invitations.md
     membership.md
@@ -99,6 +100,25 @@ conventions rather than a second structured specification language.
 
 IDs are authoritative. Files can be renamed independently of their IDs, provided
 Markdown links to them are updated. Folders do not imply semantic relationships.
+
+### Specification entry point
+
+Every specification requires a `README.md` at its selected root (`specs/README.md`
+by default). It is a special plain Markdown file with no entity metadata or ID.
+Introduce the application, its actors and main flow, then link its capabilities
+in a useful reading order. Prefer compact text and an overview diagram where
+helpful. Link to detailed rules in their owning entities.
+
+The web reader opens this introduction first. It is excluded from entity counts,
+typed relationships, entity searches, and CLI entity traversals. The reader shows
+its references and backlinks alongside entity relationships. Full reads check its
+local links using the same scanner as entity bodies; metadata-only reads check
+its presence without decoding the body. CLI edge commands remain entity-scoped.
+Missing `README.md` produces an `entry_point` finding and fails `validate`, while
+inspection still returns available entities with explicit partial status.
+An empty entry page is structurally allowed; the skills review its usefulness.
+Only the root `README.md` is special; other Markdown files require entity front
+matter. Inline contract declarations belong in entities, not this introduction.
 
 ## Commands
 
@@ -177,8 +197,9 @@ directory and its ancestors for `specs/`, selecting the nearest one. The
 unqualified examples above use this discovery. An explicit root can have any
 directory name.
 Scanning is recursive and deterministic.
-Every `.md` file under the specification root is expected to be an entity; keep
-general documentation outside it. Discovery does not follow symbolic links and
+Every `.md` file under the specification root except the root `README.md` is
+expected to be an entity; keep other general documentation outside it.
+Discovery does not follow symbolic links and
 reports them as errors rather than silently omitting potential entities.
 
 Filesystem paths are retained in their native encoding for file access. Output
@@ -210,8 +231,8 @@ For example, a successful validation response can be:
 ```text
 Root: /project/specs
 Scope: validate
-Valid: 13 entities, 26 edges, 0 schema sources (13/13 entity files loaded)
-Checked: metadata, typed relationships, local links, JSON Schema declarations
+Valid: 13 entities, 28 edges, 0 schema sources (13/13 entity files loaded)
+Checked: metadata, typed relationships, local links, entry page links, JSON Schema declarations
 Unchecked: prose consistency, application $ref, payloads, OpenAPI
 ```
 
@@ -293,6 +314,11 @@ children may appear under several parents; a branch return is a `↩` backrefere
 Invalid hierarchies and duplicate IDs do not hide loaded entities: unreachable
 members are promoted to roots, separate files remain distinct, and findings are
 available from the sidebar.
+
+The initial page renders the root `README.md`. Use **Introduction** to return to
+it and **Graph overview** for the generated root listing. If it is missing, the
+reader falls back to that listing with findings. An unreadable introduction shows
+its read error while graph navigation remains available.
 
 Selecting an entity opens its rendered Markdown, identity, path, table of
 contents, and incoming and outgoing relationships. Relationship cards distinguish
@@ -395,7 +421,8 @@ are preserved; they are not automatically resolved or treated as accepted policy
 
 Contracts can be native files or small schema blocks embedded in entity bodies.
 Native files named `*.schema.json`, `*.schema.yaml`, or `*.schema.yml` are checked
-when they are under the specification root or referenced by an entity. A file
+when they are under the specification root or referenced by an entity or entry
+page. A file
 referred to more than once is checked once. Files may live in a directory such as
 `specs/contracts/`; they do not have Intent front matter or become graph entities.
 Other JSON/YAML files are not automatically treated as schemas.

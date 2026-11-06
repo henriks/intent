@@ -23,8 +23,9 @@ function element(tag, className, text) {
 }
 function badge(type) { return element('span', `type-badge ${type}`, ({ capability: 'C', requirement: 'R', assumption: 'A' })[type] || 'F'); }
 function plural(number, word) { return `${number} ${word}${number === 1 ? '' : 's'}`; }
-function name(key) { const item = entities.get(key) || files.get(key); return item?.title || item?.name || 'Unresolved reference'; }
+function name(key) { const item = entities.get(key) || files.get(key); return key === graph.entry_point ? 'Introduction' : item?.title || item?.name || 'Unresolved reference'; }
 function routeFor(key, section = '') {
+  if (key === graph.entry_point) return section ? `#section=${encodeURIComponent(section)}` : '#';
   const item = entities.get(key);
   const params = new URLSearchParams();
   if (item && byId.get(item.id)?.length === 1) params.set('id', item.id);
@@ -61,6 +62,7 @@ async function load(refresh = false) {
     const updated = await api('/api/graph', { refresh });
     ++navigationVersion; ++searchVersion;
     graph = updated;
+    $('#introduction-link').hidden = !graph.entry_point;
     entities = new Map(graph.entities.map(entity => [entity.key, entity]));
     files = new Map(graph.files.map(file => [file.key, file]));
     byId = new Map();
@@ -139,10 +141,11 @@ function drawNavigation(matches = null) {
       if (!section.roots.length) group.append(element('p', 'nav-empty', 'No hierarchy roots'));
       nav.append(group);
     }
-    if (graph.files.length) {
+    const supporting = graph.files.filter(file => !file.entry_point);
+    if (supporting.length) {
       const group = element('section', 'nav-section');
-      const title = element('h2', 'nav-heading', 'Files & contracts'); title.append(element('span', '', graph.files.length)); group.append(title);
-      for (const file of [...graph.files].sort((a, b) => a.path.localeCompare(b.path))) {
+      const title = element('h2', 'nav-heading', 'Files & contracts'); title.append(element('span', '', supporting.length)); group.append(title);
+      for (const file of supporting.sort((a, b) => a.path.localeCompare(b.path))) {
         const anchor = linkTo(file.key, 'file-link', file.name); anchor.title = file.path;
         anchor.prepend(element('span', 'file-symbol', '{}')); group.append(anchor);
       }
@@ -153,8 +156,9 @@ function drawNavigation(matches = null) {
 }
 function markSelection() {
   revealSelection();
-  for (const anchor of $('#navigation').querySelectorAll('a')) {
-    const active = anchor.getAttribute('href') === routeFor(selectedKey);
+  for (const anchor of document.querySelectorAll('#navigation a, #reading-views a')) {
+    const active = selectedKey ? anchor.getAttribute('href') === routeFor(selectedKey)
+      : anchor.getAttribute('href') === '#view=graph' && new URLSearchParams(location.hash.slice(1)).get('view') !== 'findings';
     anchor.classList.toggle('selected', active);
     if (active) anchor.setAttribute('aria-current', 'page'); else anchor.removeAttribute('aria-current');
   }
@@ -192,7 +196,7 @@ function overview() {
   const page = element('div', 'overview');
   page.append(pageHeader('Specification overview', 'Explore what the application does, the rules it follows, and the assumptions it relies on.', 'The intent of the software'));
   const metrics = element('div', 'metrics');
-  for (const [number, label] of [[graph.entities.length, 'specifications'], [graph.edges.length, 'relationships'], [graph.files.length, 'supporting files']]) {
+  for (const [number, label] of [[graph.entities.length, 'specifications'], [graph.edges.length, 'relationships'], [graph.files.filter(file => !file.entry_point).length, 'supporting files']]) {
     const metric = element('div', 'metric'); metric.append(element('strong', '', number), element('span', '', label)); metrics.append(metric);
   }
   page.append(metrics);
@@ -219,6 +223,7 @@ async function route() {
   const params = new URLSearchParams(location.hash.slice(1));
   closeNavigation();
   if (params.get('view') === 'findings') { findings(); return; }
+  if (params.get('view') === 'graph') { overview(); return; }
   let key = params.get('key');
   if (params.has('id')) {
     const keys = byId.get(params.get('id')) || [];
@@ -226,6 +231,7 @@ async function route() {
     else if (keys.length > 1) { showAmbiguity(params.get('id'), keys); return; }
     else { showError('Specification not found', `No entity has ID ${params.get('id')}.`); return; }
   }
+  if (!key) key = graph.entry_point;
   if (!key) { overview(); return; }
   if (key === selectedKey && $('#article')) { scrollToSection(params.get('section')); return; }
   try {
@@ -257,12 +263,13 @@ function showAmbiguity(id, keys) {
 
 async function showDocument(item) {
   const isEntity = item.kind === 'entity';
-  const typeLabel = isEntity ? `${item.type[0].toUpperCase()}${item.type.slice(1)}` : item.schema ? 'JSON Schema' : 'Supporting file';
-  setBreadcrumb([isEntity ? `${typeLabel}s` : 'Files & contracts', item.title || item.name]);
+  const isEntry = item.entry_point === true;
+  const typeLabel = isEntry ? 'Introduction' : isEntity ? `${item.type[0].toUpperCase()}${item.type.slice(1)}` : item.schema ? 'JSON Schema' : 'Supporting file';
+  setBreadcrumb(isEntry ? [] : [isEntity ? `${typeLabel}s` : 'Files & contracts', item.title || item.name]);
   document.title = `${item.title || item.name} · Intent`;
   const layout = element('div', 'document-layout');
   const page = element('div', 'document-page');
-  const header = pageHeader(item.title || item.name, '', typeLabel);
+  const header = pageHeader(isEntry ? 'Introduction' : item.title || item.name, '', typeLabel);
   const metadata = element('div', 'document-meta');
   if (item.id) metadata.append(element('code', '', item.id));
   metadata.append(element('span', 'file-path', item.path)); header.append(metadata);
@@ -275,11 +282,16 @@ async function showDocument(item) {
   else if (isEntity || item.language === 'markdown') {
     let body = item.body || '';
     const firstHeading = body.trimStart().match(/^# ([^\n]+)\n/);
-    if (firstHeading && firstHeading[1].trim() === item.title) body = body.trimStart().slice(firstHeading[0].length);
+    if (!isEntry && firstHeading && firstHeading[1].trim() === item.title) body = body.trimStart().slice(firstHeading[0].length);
     if (!body.trim()) article.append(element('p', 'muted', 'This document has no body content.'));
     else article.innerHTML = DOMPurify.sanitize(marked.parse(body), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style', 'srcset'] });
     assignHeadings(article);
     await enhanceMarkdown(article, item);
+    if (isEntry && article.firstElementChild?.tagName === 'H1') {
+      const title = article.firstElementChild;
+      document.title = `${title.textContent} · Intent`;
+      header.querySelector('h1').replaceWith(title);
+    }
   } else if (item.language === 'image') {
     const image = element('img', 'document-image'); image.alt = item.name; image.src = `/api/content?${new URLSearchParams({ key: item.key })}`; article.append(image);
   } else article.append(codeBlock(item.body || '', item.language));
@@ -379,7 +391,8 @@ function drawRelationships(aside, key) {
     const group = element('section', 'connections'); group.append(element('h2', 'context-heading', title));
     for (const { target, edge, outgoing } of connections) {
       const label = target ? name(target) : outgoing ? edge.target || edge.target_path || edge.destination : edge.source;
-      const card = target ? linkTo(target, 'connection', label) : element('div', 'connection unresolved', label);
+      const card = target ? linkTo(target, 'connection', '') : element('div', 'connection unresolved');
+      card.append(element('span', 'connection-label', label));
       card.title = `${edge.location.path}:${edge.location.line}`;
       if (target && entities.has(target)) card.prepend(badge(entities.get(target).type));
       if (!['resolved', 'file'].includes(edge.resolution)) card.append(element('small', 'connection-warning', edge.resolution));

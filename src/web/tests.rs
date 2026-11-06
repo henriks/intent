@@ -20,6 +20,7 @@ fn entity(root: &Path, path: &str, id: &str, kind: &str, fields: &str, body: &st
 fn fixture() -> (TempDir, Shared) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("specs");
+    write(&root, "README.md", "# Example application\n");
     entity(
         &root,
         "capabilities/root.md",
@@ -97,7 +98,7 @@ fn graph_roots_relationships_and_full_text_search_are_available_without_schema_v
         );
         assert_eq!(graph["complete"], true);
         assert_eq!(graph["coverage"]["json_schemas_checked"], false);
-        assert_eq!(graph["files"].as_array().unwrap().len(), 1);
+        assert_eq!(graph["files"].as_array().unwrap().len(), 2);
         let child = graph["entities"]
             .as_array()
             .unwrap()
@@ -129,12 +130,58 @@ fn graph_roots_relationships_and_full_text_search_are_available_without_schema_v
         .await;
         assert_eq!(link["key"], child["key"]);
         assert_eq!(link["fragment"], "grant");
-        let contract = graph["files"][0]["key"].as_str().unwrap();
+        let contract = graph["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["schema"] == true)
+            .unwrap()["key"]
+            .as_str()
+            .unwrap();
         let (_, document) =
             request(state, &format!("/api/document?key={}", encoded(contract))).await;
         assert_eq!(document["language"], "json");
         assert_eq!(document["body"], "{\"type\":42}");
     });
+}
+
+#[test]
+fn entry_page_is_a_snapshot_file_with_references_and_explicit_unreadable_or_missing_states() {
+    let (directory, _) = fixture();
+    let root = directory.path().join("specs");
+    let body = "# Introduction\n[Act](capabilities/child.md#grant)\n";
+    write(&root, "README.md", body);
+    let snapshot = Snapshot::load(root.clone(), 1).unwrap();
+    let graph = snapshot.graph();
+    let key = graph["entry_point"].as_str().unwrap();
+    assert_eq!(graph["entities"].as_array().unwrap().len(), 5);
+    assert_eq!(snapshot.repository.entry_references.len(), 1);
+    assert_eq!(snapshot.document(key).unwrap()["entry_point"], true);
+    assert_eq!(snapshot.document(key).unwrap()["body"], body);
+    write(&root, "README.md", "# New introduction\n");
+    assert_eq!(snapshot.document(key).unwrap()["body"], body);
+    let updated = Snapshot::load(root.clone(), 2).unwrap();
+    assert_eq!(
+        updated.document(key).unwrap()["body"],
+        "# New introduction\n"
+    );
+
+    fs::write(root.join("README.md"), b"\xff").unwrap();
+    let unreadable = Snapshot::load(root.clone(), 3).unwrap();
+    assert_eq!(unreadable.graph()["entry_point"], key);
+    assert_eq!(unreadable.document(key).unwrap()["body"], Value::Null);
+    assert_eq!(unreadable.graph()["complete"], false);
+    fs::remove_file(root.join("README.md")).unwrap();
+    let missing = Snapshot::load(root, 4).unwrap();
+    assert_eq!(missing.graph()["entry_point"], Value::Null);
+    assert_eq!(missing.graph()["entities"].as_array().unwrap().len(), 5);
+    assert!(
+        missing.graph()["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|finding| finding["code"] == "entry_point")
+    );
 }
 
 #[test]
@@ -209,6 +256,7 @@ fn explicit_external_contracts_are_readable_but_changed_symbolic_targets_are_not
     runtime(async {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("specs");
+        write(&root, "README.md", "# Example application\n");
         write(directory.path(), "public.schema.json", "true");
         entity(
             &root,
@@ -219,8 +267,14 @@ fn explicit_external_contracts_are_readable_but_changed_symbolic_targets_are_not
             "[Contract](../public.schema.json)",
         );
         let snapshot = Snapshot::load(root.canonicalize().unwrap(), 1).unwrap();
-        assert_eq!(snapshot.files.len(), 1);
-        let file = snapshot.files.keys().next().unwrap().clone();
+        assert_eq!(snapshot.files.len(), 2);
+        let file = snapshot
+            .files
+            .iter()
+            .find(|(_, path)| store::is_schema_file(path))
+            .unwrap()
+            .0
+            .clone();
         let state = Arc::new(Reader::new(snapshot));
         let (status, result) = request(
             state.clone(),
@@ -250,6 +304,7 @@ fn refresh_updates_content_and_preserves_the_previous_snapshot_on_root_failure()
     runtime(async {
         let (directory, state) = fixture();
         let root = directory.path().join("specs");
+        write(&root, "README.md", "# Example application\n");
         entity(&root, "new.md", "CAP-new", "capability", "", "New body\n");
         let (status, graph) = request(state.clone(), "/api/graph?refresh=true").await;
         assert_eq!(status, StatusCode::OK);
@@ -282,6 +337,7 @@ fn refresh_updates_content_and_preserves_the_previous_snapshot_on_root_failure()
 fn cycles_duplicates_and_unavailable_bodies_remain_visible_in_the_web_graph() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
+    write(root, "README.md", "# Example application\n");
     entity(
         root,
         "a.md",

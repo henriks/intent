@@ -12,6 +12,10 @@ impl Project {
             directory: tempfile::tempdir().unwrap(),
         };
         fs::create_dir(project.root()).unwrap();
+        project.file(
+            "README.md",
+            "# Example application\n\nA specification for CLI tests.\n",
+        );
         project
     }
 
@@ -117,6 +121,74 @@ fn codes(response: &Value) -> Vec<&str> {
         .iter()
         .map(|finding| finding["code"].as_str().unwrap())
         .collect()
+}
+
+#[test]
+fn entry_point_is_required_plain_markdown_with_checked_links_and_no_entity_identity() {
+    let project = Project::new();
+    project.entity(
+        "capabilities/example.md",
+        "CAP-example",
+        "capability",
+        "",
+        "## Act\nSee [the introduction](../README.md#purpose).\n",
+    );
+    fs::remove_file(project.root().join("README.md")).unwrap();
+    let (status, missing) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&missing).contains(&"entry_point"));
+    let (status, partial) = project.run(&["list"]);
+    assert_eq!(status, 0);
+    assert_eq!(partial["complete"], false);
+    assert_eq!(partial["data"]["entities"].as_array().unwrap().len(), 1);
+
+    project.file("README.md", "# Example\n\n## Purpose\n\nStart with [the activity](capabilities/example.md#act), then [return](#purpose).\n");
+    let before = tree(project.directory.path());
+    let (status, valid) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{valid}");
+    assert_eq!(valid["coverage"]["files_discovered"], 1);
+    assert_eq!(valid["coverage"]["entry_point_checked"], true);
+    let (_, listed) = project.run(&["list"]);
+    assert_eq!(listed["data"]["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["coverage"]["entry_point_checked"], false);
+    assert_eq!(before, tree(project.directory.path()));
+
+    fs::write(
+        project.directory.path().join("external.schema.json"),
+        "{\"type\":42}",
+    )
+    .unwrap();
+    project.file("README.md", "# Example\n\n[Unknown action](capabilities/example.md#missing)\n[Missing file](absent.md)\n[Contract](../external.schema.json)\n");
+    let (status, invalid) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&invalid).contains(&"broken_fragment"));
+    assert!(codes(&invalid).contains(&"broken_link"));
+    assert_eq!(invalid["data"]["schemas"].as_array().unwrap().len(), 1);
+    assert_eq!(invalid["data"]["schemas"][0]["valid"], false);
+    let finding = invalid["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| finding["code"] == "broken_fragment")
+        .unwrap();
+    assert_eq!(finding["location"]["path"], "README.md");
+    assert_eq!(finding["location"]["line"], 3);
+    assert!(finding["entity"].is_null());
+
+    fs::write(project.root().join("README.md"), b"# Invalid\n\xff").unwrap();
+    let (_, metadata) = project.run(&["list"]);
+    assert_eq!(metadata["complete"], true);
+    let (status, unreadable) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&unreadable).contains(&"read_file"));
+    project.file("README.md", "# Example\n");
+    project.file(
+        "capabilities/README.md",
+        "# This is not the root entry page\n",
+    );
+    let (status, nested) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    assert!(codes(&nested).contains(&"front_matter"));
 }
 
 fn tree(path: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
@@ -421,6 +493,7 @@ fn rejects_malformed_metadata_and_supports_bom_crlf_and_identity_independent_of_
 #[test]
 fn help_and_version_work_without_a_repository_and_missing_roots_return_json_errors() {
     let project = Project::new();
+    fs::remove_file(project.root().join("README.md")).unwrap();
     fs::remove_dir(project.root()).unwrap();
     for argument in ["--help", "--version"] {
         let output = Command::new(env!("CARGO_BIN_EXE_intent"))
@@ -945,7 +1018,7 @@ fn non_utf8_roots_work_in_both_formats_for_existing_and_missing_directories() {
                 let text = String::from_utf8(output.stdout).unwrap();
                 assert!(text.contains(&format!("Root: {}\n", root.to_string_lossy())));
                 assert!(text.contains(if exists {
-                    "Complete: 0 entities"
+                    "Partial: 0 entities"
                 } else {
                     "Failed:"
                 }));
@@ -1072,7 +1145,9 @@ fn default_text_queries_show_scoped_rows_and_original_bodies_without_mutating_fi
     assert!(text.contains("Scope: list type=requirement\n"));
     assert!(text.contains("Complete: 2 entities (6/6 entity files loaded)"));
     assert!(text.contains("Checked: metadata, typed relationships\n"));
-    assert!(text.contains("Unchecked: prose consistency, local links, JSON Schema declarations\n"));
+    assert!(text.contains(
+        "Unchecked: prose consistency, local links, entry page links, JSON Schema declarations\n"
+    ));
     assert!(text.contains("ID\tTYPE\tTITLE\tPATH\nREQ-admission\trequirement\tREQ-admission\trequirements/admission.md\n"));
     assert!(!text.contains("Entity: CAP-membership"));
 
@@ -1214,7 +1289,7 @@ fn text_validation_reports_schema_dialects_resources_locations_and_coverage() {
     assert!(text.contains("Invalid: 1 entity, 0 edges, 2 schema sources"));
     assert!(
         text.contains(
-            "Checked: metadata, typed relationships, local links, JSON Schema declarations"
+            "Checked: metadata, typed relationships, local links, entry page links, JSON Schema declarations"
         )
     );
     assert!(text.contains("Unchecked: prose consistency, application $ref, payloads, OpenAPI"));

@@ -24,12 +24,20 @@ Choose the root from an explicit directory, INTENT_ROOT, or the nearest ancestor
 containing specs, in that order. Recursively enumerate Markdown files in a
 deterministic order. Report unreadable entries and symbolic links.
 
+Require `README.md` at the selected root as a plain Markdown entry page. It has
+no entity type or ID and is excluded from entity counts. Only that root file is
+special; other Markdown files still require entity front matter. A missing entry
+page produces an `entry_point` finding without hiding available entities.
+
 ### Load
 
 Read leading YAML front matter and validate its schema. Lightweight operations
 stop after the header. Full operations additionally read the body and scan the
 documented subset of inline file links and plain section headings. Loading errors
 remain separate from successfully loaded entities.
+
+Full reads also load the entry page and check its local links and headings.
+Metadata-only reads check its presence without decoding its body.
 
 ### Resolve
 

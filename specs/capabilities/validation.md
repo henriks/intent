@@ -23,6 +23,9 @@ targets, duplicate and self relationships, and cycles in the two hierarchy
 relations. Check local file links and optional fragments against the documented
 plain-heading convention. Ordinary file-reference cycles are valid.
 
+Require the root `README.md` entry page and check its local links. It has no entity
+metadata or typed relationships; an empty page is structurally allowed.
+
 Return findings with stable codes, file locations, and relevant IDs. A failed
 check does not erase successfully loaded data. Passing these checks does not
 establish semantic consistency, completeness, assumption truth, or correct code.
@@ -31,8 +34,8 @@ establish semantic consistency, completeness, assumption truth, or correct code.
 
 As part of validation, check JSON Schema contracts stored in files named
 `*.schema.json`, `*.schema.yaml`, or `*.schema.yml` below the specification root,
-or linked from its entities. Also check closed fences labelled `json-schema` or
-`yaml-schema` in entity bodies. Ordinary data examples are not schemas.
+or linked from its entities or entry page. Also check closed fences labelled
+`json-schema` or `yaml-schema` in entity bodies. Ordinary data examples are not schemas.
 
 Check each contract against the bundled meta-schema for its declared dialect.
 An omitted dialect uses Draft 2020-12 and reports that choice. Report schema

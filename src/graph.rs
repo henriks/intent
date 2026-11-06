@@ -18,9 +18,17 @@ pub struct GraphEdge {
     pub(crate) target: Option<usize>,
 }
 
+pub struct EntryReference {
+    pub edge: Edge,
+    pub(crate) target: Option<usize>,
+    file: Option<PathBuf>,
+}
+
 pub struct Repository {
     pub root: PathBuf,
     pub documents: Vec<Document>,
+    pub entry_point: Option<store::EntryPoint>,
+    pub entry_references: Vec<EntryReference>,
     pub edges: Vec<GraphEdge>,
     pub findings: Vec<Finding>,
     pub files_discovered: usize,
@@ -39,7 +47,7 @@ pub struct Repository {
 impl Repository {
     pub fn load(root: PathBuf, mode: LoadMode) -> Self {
         let mut findings = vec![];
-        let paths = store::scan(&root, &mut findings);
+        let paths = store::scan(&root, mode, &mut findings);
         let files_discovered = paths.documents.len();
         let mut documents = vec![];
         for path in paths.documents {
@@ -55,6 +63,8 @@ impl Repository {
             root,
             files_discovered,
             documents,
+            entry_point: paths.entry_point,
+            entry_references: vec![],
             findings,
             mode,
             schema_checks: vec![],
@@ -128,7 +138,32 @@ impl Repository {
                     .collect();
                 for (destination, offset) in links {
                     if !markdown::is_external(&destination) {
-                        self.reference_edge(source, destination, offset, &mut external_anchors);
+                        self.reference_edge(
+                            Some(source),
+                            destination,
+                            offset,
+                            &mut external_anchors,
+                        );
+                    }
+                }
+            }
+            if let Some(entry) = &self.entry_point {
+                for &(offset, message) in &entry.markdown.issues {
+                    self.findings.push(Finding::error(
+                        "link_syntax",
+                        message,
+                        entry.location(offset),
+                    ));
+                }
+                let links: Vec<_> = entry
+                    .markdown
+                    .links
+                    .iter()
+                    .map(|link| (link.destination.clone(), link.offset))
+                    .collect();
+                for (destination, offset) in links {
+                    if !markdown::is_external(&destination) {
+                        self.reference_edge(None, destination, offset, &mut external_anchors);
                     }
                 }
             }
@@ -270,12 +305,26 @@ impl Repository {
 
     fn reference_edge(
         &mut self,
-        source: usize,
+        source: Option<usize>,
         destination: String,
         offset: usize,
         external_anchors: &mut BTreeMap<PathBuf, Result<BTreeSet<String>, String>>,
     ) {
-        let document = &self.documents[source];
+        let (source_name, source_path, location) = if let Some(index) = source {
+            let document = &self.documents[index];
+            (
+                document.metadata.id.clone(),
+                document.path.clone(),
+                document.body_location(offset),
+            )
+        } else {
+            let entry = self.entry_point.as_ref().unwrap();
+            (
+                store::ENTRY_POINT.into(),
+                entry.path.clone(),
+                entry.location(offset),
+            )
+        };
         let (path_text, fragment) = destination
             .split_once('#')
             .map_or((destination.as_str(), None), |(path, fragment)| {
@@ -283,11 +332,11 @@ impl Repository {
             });
         let path_text = path_text.split('?').next().unwrap_or("");
         let mut edge = Edge {
-            source: document.metadata.id.clone(),
+            source: source_name,
             target: None,
             relation: Relation::Reference,
             resolution: Resolution::Resolved,
-            location: document.body_location(offset),
+            location,
             target_path: None,
             fragment: None,
             destination: Some(destination.clone()),
@@ -299,9 +348,9 @@ impl Repository {
                 .decode_utf8()
                 .map_err(|e| ("link_encoding", e.to_string()))?;
             let path = if decoded.is_empty() {
-                document.path.clone()
+                source_path.clone()
             } else {
-                document.path.parent().unwrap().join(decoded.as_ref())
+                source_path.parent().unwrap().join(decoded.as_ref())
             };
             edge.target_path = Some(store::display_path(&self.root, &path));
             let canonical = path.canonicalize().map_err(|e| {
@@ -355,6 +404,7 @@ impl Repository {
                 }
             } else {
                 if canonical.starts_with(&self.root)
+                    && canonical != self.root.join(store::ENTRY_POINT)
                     && canonical.extension().is_some_and(|ext| ext == "md")
                 {
                     return Err((
@@ -392,7 +442,7 @@ impl Repository {
                     }
                 }
             }
-            if self.ids[&document.metadata.id].len() != 1 {
+            if source.is_some_and(|index| self.ids[&self.documents[index].metadata.id].len() != 1) {
                 edge.resolution = Resolution::Ambiguous;
             }
             Ok(())
@@ -406,10 +456,15 @@ impl Repository {
                 };
             }
             let mut finding = Finding::error(code, message, edge.location.clone());
-            finding.entity = Some(edge.source.clone());
+            finding.entity = source.map(|_| edge.source.clone());
             self.findings.push(finding);
         }
-        self.push_edge(source, target, edge, file);
+        if let Some(source) = source {
+            self.push_edge(source, target, edge, file);
+        } else {
+            self.entry_references
+                .push(EntryReference { edge, target, file });
+        }
     }
 
     fn validate_cycles(&mut self, relation: Relation) {
@@ -549,6 +604,7 @@ impl Repository {
         json!({"files_discovered": self.files_discovered, "entities_loaded": self.documents.len(),
             "metadata_checked": true, "typed_relationships_checked": true,
             "markdown_references_checked": self.mode == LoadMode::Full,
+            "entry_point_checked": self.mode == LoadMode::Full,
             "json_schemas_checked": self.contracts_checked,
             "schema_files_discovered": self.schema_files.len(),
             "schema_sources": self.schema_checks.len(),
@@ -610,7 +666,11 @@ impl Repository {
     /// Native targets of explicit Markdown links; presentation paths must never
     /// be reconstructed for filesystem access.
     pub(crate) fn referenced_files(&self) -> impl Iterator<Item = &PathBuf> {
-        self.file_incoming.keys()
+        self.file_incoming.keys().chain(
+            self.entry_references
+                .iter()
+                .filter_map(|reference| reference.file.as_ref()),
+        )
     }
 
     pub fn traverse(

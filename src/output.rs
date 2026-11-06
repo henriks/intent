@@ -176,6 +176,7 @@ fn write_coverage(out: &mut impl Write, coverage: &Value) -> io::Result<()> {
         ("metadata_checked", "metadata"),
         ("typed_relationships_checked", "typed relationships"),
         ("markdown_references_checked", "local links"),
+        ("entry_point_checked", "entry page links"),
         ("json_schemas_checked", "JSON Schema declarations"),
     ] {
         if coverage[key] == true {

@@ -3,6 +3,8 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 await mkdir('dist', { recursive: true });
 await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, sourcemap: false,
+  // Keep literal line breaks and trailing whitespace escaped in generated strings.
+  supported: { 'template-literal': false },
   target: 'es2022', format: 'esm', outfile: 'dist/app.js', legalComments: 'external' });
 const notices = [];
 for (const name of ['pele', 'marked', 'dompurify', 'highlight.js']) {

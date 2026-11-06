@@ -15,6 +15,53 @@ pub enum LoadMode {
     Full,
 }
 
+pub const ENTRY_POINT: &str = "README.md";
+
+/// A narrative page, without entity metadata or an ID.
+pub struct EntryPoint {
+    pub path: PathBuf,
+    pub body: Option<String>,
+    pub markdown: Markdown,
+}
+
+impl EntryPoint {
+    pub fn location(&self, offset: usize) -> Location {
+        let prefix = &self.body.as_deref().unwrap_or("")[..offset];
+        Location {
+            path: ENTRY_POINT.into(),
+            line: prefix.bytes().filter(|&byte| byte == b'\n').count() + 1,
+            column: prefix
+                .rfind('\n')
+                .map_or(offset + 1, |index| offset - index),
+            field: None,
+        }
+    }
+}
+
+fn read_entry_point(path: PathBuf, mode: LoadMode, findings: &mut Vec<Finding>) -> EntryPoint {
+    let body = if mode == LoadMode::Full {
+        match fs::read_to_string(&path) {
+            Ok(body) => Some(body),
+            Err(error) => {
+                findings.push(Finding::error(
+                    "read_file",
+                    error.to_string(),
+                    Location::new(ENTRY_POINT, 1),
+                ));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let markdown = body.as_deref().map(markdown::inspect).unwrap_or_default();
+    EntryPoint {
+        path,
+        body,
+        markdown,
+    }
+}
+
 #[derive(Debug)]
 pub struct Document {
     pub metadata: Metadata,
@@ -96,6 +143,7 @@ fn directory(path: &Path) -> io::Result<PathBuf> {
 pub struct Files {
     pub documents: Vec<PathBuf>,
     pub schemas: Vec<PathBuf>,
+    pub entry_point: Option<EntryPoint>,
 }
 
 pub fn is_schema_file(path: &Path) -> bool {
@@ -106,7 +154,7 @@ pub fn is_schema_file(path: &Path) -> bool {
     })
 }
 
-pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Files {
+pub fn scan(root: &Path, mode: LoadMode, findings: &mut Vec<Finding>) -> Files {
     let mut directories = vec![root.to_path_buf()];
     let mut paths = Files::default();
     while let Some(directory) = directories.pop() {
@@ -153,6 +201,8 @@ pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Files {
                 ));
             } else if kind.is_dir() {
                 directories.push(path);
+            } else if kind.is_file() && path == root.join(ENTRY_POINT) {
+                paths.entry_point = Some(read_entry_point(path, mode, findings));
             } else if kind.is_file() && path.extension().is_some_and(|extension| extension == "md")
             {
                 paths.documents.push(path);
@@ -163,6 +213,13 @@ pub fn scan(root: &Path, findings: &mut Vec<Finding>) -> Files {
     }
     paths.documents.sort();
     paths.schemas.sort();
+    if paths.entry_point.is_none() {
+        findings.push(Finding::error(
+            "entry_point",
+            "Missing specification entry point; add README.md at the specification root",
+            Location::new(ENTRY_POINT, 1),
+        ));
+    }
     paths
 }
 
