@@ -381,7 +381,9 @@ external interfaces, failure behavior, and implementation freedom for the agreed
 scope. Identify coverage limits and unresolved choices explicitly. Structural
 validation can establish graph integrity, not these semantic conclusions.
 
-Read once as a person new to the application: can they follow purpose, diagrams,
-actions, and linked Requirements from the entry page without reconstructing the
-graph? Check for missing visual explanations and contextual links, and shorten
-repetitive prose.
+Read from the entry page as a person new to the application. Introduce purpose,
+actors, and terms before using them; explain how capabilities fit into the main
+flow before presenting local details. Each link should explain why the reader
+would follow it. Check that prose and diagrams connect actions to their governing
+Requirements and Decisions without making the reader assemble the story from
+disconnected files. Remove repetition and unexplained jumps in context.

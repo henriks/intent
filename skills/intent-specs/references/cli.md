@@ -81,6 +81,8 @@ change it). Open its printed URL. Hierarchy roots are grouped by type; document
 pages expose other relationships, local links, contracts, and findings. Search
 includes entity bodies. Use Refresh after external edits and Ctrl-C to stop the
 server. It does not accept `--json` or `--pretty`.
+This is a reading option for a person, not an authoring check. Review narrative
+flow directly in the Markdown; authoring does not include browser appearance QA.
 
 Every specification requires a plain Markdown `README.md` at its root. The reader
 opens it first; Introduction and Graph overview provide both reading paths.

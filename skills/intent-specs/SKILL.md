@@ -49,7 +49,8 @@ to match accidental behavior.
    run structural validation when a compatible CLI is available.
 6. Review the meaning separately: general rules, representative examples,
    counterexamples, external contracts, and unresolved choices. Also review the
-   human reading path: compact explanations, useful diagrams, and contextual links.
+   narrative flow from the entry page: context before detail, terms before use,
+   connected explanations, useful diagrams, and contextual links.
    Report scope, what was written, validation performed, and material remaining gaps.
 
 ## Essential boundaries
@@ -70,6 +71,9 @@ to match accidental behavior.
   implementation freedom. Do not infer permission from silence.
 - Structural success is not proof of semantic correctness or completeness.
   Inspect findings and reported coverage, even when the exit code is zero.
+- Assess readability by reading the Markdown for narrative flow and understanding.
+  Do not start a server, launch browser automation, or capture screenshots to
+  review the spec's appearance. Visual QA of the reader is a separate task.
 
 ## Tool availability
 

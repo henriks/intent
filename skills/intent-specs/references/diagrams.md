@@ -61,10 +61,10 @@ or competing action, and capture the agreed general rules in the owning entities
 Observed implementation calls are evidence, not automatically required messages
 in the intended interaction.
 
-Before finishing, review the set for missing visual explanations as well as
-incorrect diagrams. Follow the diagrams and surrounding links as a human reader;
-if the web reader is available, inspect the rendered result for crowding and
-unreadable labels. Preserve precise guarantees in compact text alongside the view.
+Before finishing, read the diagrams and surrounding text in narrative order.
+Are the actors and terms introduced? Does each diagram explain how the behavior
+fits together, and do its surrounding links lead naturally to the relevant rules?
+Add missing explanations and preserve precise guarantees in compact text.
 
 ## Example
 

@@ -88,8 +88,10 @@ observations remain useful discovery tools.
 6. **Check reconstruction sufficiency.** Reconcile every compatibility-matrix row
    against the actual written entities and contracts, checking both omitted
    obligations and invented constraints. Review boundary cases, failure ordering,
-   and overlapping operations. Review human readability too: focused diagrams,
-   compact text, and contextual links. Structural validation does not establish this
+   and overlapping operations. Review narrative flow from the entry page: purpose,
+   introduced terms, how capabilities fit together, and links that explain their
+   context. Read the Markdown; this is not a browser appearance review.
+   Structural validation does not establish this
    reconciliation. Prefer a fresh-context reader given only the intended handoff
    artifacts. Resolve material ambiguities or report them as gaps. Qualify readiness
    by the evidence actually obtained and the agreed covered scope.
