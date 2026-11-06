@@ -53,6 +53,46 @@ boundaries. A single activity can span several modules, and one module can mix
 unrelated activities. Look for a coherent purpose and independently explainable
 behavior.
 
+## Shared dependency audit
+
+Audit shared behavior after tracing the first representative flow and before
+freezing the handoff. Inspect the versions and effective configuration actually
+used, including library defaults and wrappers. Review cross-operation effects:
+
+| Dependency | Relevant semantics to trace |
+| --- | --- |
+| Parsing | Accepted forms, normalization, duplicate values, units, and boundary/error behavior |
+| Cryptography | Configured signing and verification behavior, accepted key/credential forms, validation defaults, and failures |
+| Configuration | Precedence, defaults, missing values, conversions, and startup/reload behavior |
+| Persistence | Encoding, durable identities, constraints, atomicity, migrations, and restart compatibility |
+
+Keep one cross-operation map in the investigation record and revisit affected
+operations when a shared default changes an interpretation. Apply the relevance
+gate to the consequences; preserve required semantics, not a library choice merely
+because the original uses it. Unknown effects on security or durable data require
+investigation rather than being dismissed as incidental.
+
+## Relevance gate before obligations
+
+Before creating or tightening a binding constraint, identify its grounding and
+the concrete consequence of changing it. A public contract, security guarantee,
+durable-data dependency within the agreed scope, known consumer, or actual user
+Decision can justify it. Record the evidence and rationale in the investigation
+record for each consequential constraint or coherent group.
+
+| Observation | Relevance assessment |
+| --- | --- |
+| An authorization response field controls a client's next action | Preserve the established field and semantics; omission changes the client contract |
+| An ordinary logging counter has no established consumer or user Decision | Keep it as evidence; do not require its presence or an exact counting formula |
+| A diagnostic format is parsed by an existing integration | Preserve the consumed format where that compatibility is in scope |
+| A parser default changes credential acceptance or required stored-data compatibility | Trace its effect and ground the required semantics before drafting a constraint |
+
+Observability and precision alone do not establish relevance. Exact parser quirks,
+formatting, and diagnostic fields need a compatibility rationale. Investigate
+uncertain dependencies; bring material policy choices to the user. Do not invent
+a consumer or guarantee to justify an interesting implementation detail. A change
+within explicitly delegated freedom is not a compatibility defect.
+
 ## Keep evidence and intent distinguishable
 
 For material findings, record their epistemic status in the investigation notes:
@@ -89,7 +129,8 @@ starting state and a supported action sequence, or an explicitly in-scope failur
 or adversarial condition. An arbitrary database mutation does not establish a
 supported workflow. Uncertain reachability is a domain-model question first.
 
-When interpretations would produce different replacement behavior, present the
+When interpretations would produce materially different replacement behavior,
+apply the relevance gate, then present the
 concrete input or interleaving and its alternative outcomes to the user. Record
 the selected guarantee precisely. Do not strengthen a narrow invariant into a
 broader concurrency or consistency guarantee without an explicit decision. For
@@ -212,10 +253,13 @@ Use the coverage reference to review the whole agreed boundary. Then reason from
 the specs alone: could an implementer enumerate the actions and interface
 contracts, construct the initial abstract state, preserve the invariants, and
 handle required failures without asking what the original code does?
+Keep the source-informed fidelity/relevance conclusion separate from the
+independent reconstruction result. Apply the materiality gate before reopening
+the handoff for another observed difference.
 
 Turn each substantive remaining ambiguity into a focused interview question.
-An unavailable dependency or inaccessible subsystem is a coverage gap, not evidence
-that it has no behavior. Completion requires material gaps to be resolved,
+An unavailable dependency or inaccessible subsystem with unknown in-scope effects
+is a coverage gap, not evidence that it has no behavior. Completion requires material gaps to be resolved,
 deliberately delegated within explicit constraints, or excluded by the agreed
 scope. The conclusion is reconstruction sufficiency for that scope, not a proof
 of exhaustive correctness for every conceivable environment.

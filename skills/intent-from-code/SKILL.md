@@ -18,10 +18,11 @@ automatic conversion of code into requirements.
 
 Equivalent results preserve the same agreed external contracts, behavioral
 guarantees, allowed outcomes, exclusions, and explicitly delegated choices.
-Wording, entity decomposition, and file organization may differ. Every
-consequential behavioral difference must be grounded in a contract, selected by
-the user, or visibly unresolved; an unresolved difference prevents claiming
-completion for its affected scope.
+Wording, entity decomposition, and file organization may differ. A behavioral
+difference is consequential when it affects the agreed contract, guarantee, data
+compatibility, consumer, or user Decision. Material unresolved differences block
+completion for their affected scope; incidental differences within implementation
+freedom do not.
 
 ## Required shared guidance
 
@@ -49,62 +50,60 @@ observations remain useful discovery tools.
 
 ## Workflow
 
-1. **Establish scope with the user.** Identify the application, version or baseline,
-   actors, external boundaries, and required compatibility. Clarify whether the
-   target preserves observed behavior or intentionally changes selected behavior.
-   Reconcile existing specifications and recorded decisions before proposing changes.
-   Begin useful read-only investigation while unresolved scoping answers arrive.
-2. **Map the application from its boundaries inward.** Inventory commands, APIs,
-   UI workflows, incoming and outgoing messages, durable formats, integrations,
-   and relevant background activity. Trace representative paths through code and
-   tests. Infer candidate contracts where definitions are missing; distinguish
-   observed fields and behavior from unconfirmed constraints and user decisions.
-   Before drafting each external operation, establish its compatibility matrix
-   using the coverage reference; extend it as investigation reveals distinctions.
-   Start with one representative end-to-end flow before expanding the corpus.
-3. **Propose a behavioral model.** Group coherent activities into candidate
-   capabilities, with shared terminology, abstract state, and actions. Identify
-   local rules, global invariants, compositions, and environmental assumptions.
-   Establish object kinds, creation paths, and permitted transitions before
-   proposing counterexamples; use reachable states and in-scope action sequences.
-   Record consequential selected approaches as Decisions with `addresses` links
-   to Requirements. Capture accepted limits and rationale without inventing a
-   separate classification for compromises or claiming satisfaction.
-   Sketch nontrivial interactions and lifecycles for discussion. Use the source as
-   evidence without copying its component decomposition.
-4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
-   at a time. Bring concrete findings and counterexamples, ask focused questions,
-   incorporate actual answers, and write the corresponding files as understanding
-   develops, including machine-readable interface contracts where useful. Material
-   unknowns stay open; do not invent answers to finish the set.
-   Walk through diagrams with the user and refine them alongside compact text.
-   Weave governing Requirement links into the relevant capability explanations.
-   Maintain the required root `README.md` as the model takes shape: narrate the
-   application and introduce its capabilities in a useful reading order.
-   Classify consequential observations as contracts, intended guarantees,
-   mechanisms, or suspected defects using the discovery reference. Resolve
-   outcome-changing interpretations with the user; observability alone does not
-   make a mechanism or defect a requirement.
-5. **Review complete flows and cross-cutting rules.** Cover failures, permissions,
-   concurrency, recovery, and exact interfaces using the coverage reference. Follow
-   inconsistencies back to their causes and resolve them with the user. Repeat
-   investigation, dialogue, revision, and review as findings emerge; one drafting
-   or review pass is not a completion criterion. Re-review the changed obligations
-   and affected interactions after corrections, then review the whole scope.
-6. **Check reconstruction sufficiency.** Reconcile every compatibility-matrix row
-   against the actual written entities and contracts, checking both omitted
-   obligations and invented constraints. Review boundary cases, failure ordering,
-   and overlapping operations. Review narrative flow from the entry page: purpose,
-   introduced terms, how capabilities fit together, and links that explain their
-   context. Read the Markdown; this is not a browser appearance review.
-   Structural validation does not establish this reconciliation. Resolve material
-   ambiguities or report them as gaps before the independent check.
-7. **Run the independent reconstruction completion gate.** After reconciling the
+1. **Establish scope with the user.** Identify the application, baseline, actors,
+   external boundaries, required compatibility, and intended changes. Reconcile
+   accepted specs and Decisions. Continue independent inspection while material
+   scoping answers are pending.
+2. **Map boundaries and shared dependencies early.** Start with one representative
+   end-to-end flow before expanding the corpus. Inventory public operations and
+   relevant background activity. Audit parsing, cryptography, configuration, and
+   persistence semantics across operations, including versions and effective
+   defaults; use the [shared dependency audit](references/discovery.md#shared-dependency-audit).
+   Build the compatibility matrix from relevant evidence and explicit gaps.
+3. **Apply the relevance gate before creating obligations.** For each consequential
+   constraint or coherent group, identify its public contract, security guarantee,
+   durable-data dependency, known consumer, or actual user Decision. Record that
+   grounding in the investigation notes. Observed behavior alone remains evidence.
+   Exact parser quirks, formatting, counters, and diagnostics need a compatibility
+   rationale before becoming binding. Use the [gate and examples](references/discovery.md#relevance-gate-before-obligations)
+   for constraints in capability prose, Requirements, Decisions, and schemas alike.
+4. **Propose a behavioral model.** Group coherent activities into capabilities with
+   purpose, abstract state, and actions. Establish object kinds, creation paths,
+   and permitted transitions before proposing counterexamples; use reachable
+   states and supported or explicitly in-scope failure/adversarial conditions.
+   Record consequential chosen approaches as Decisions addressing Requirements,
+   with actual rationale and accepted limits. Sketch nontrivial interactions and
+   lifecycles without copying the implementation's component decomposition.
+5. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
+   at a time. Group related material choices, bring evidence and counterexamples,
+   incorporate actual answers, and draft as understanding develops. Keep unknowns
+   open. Walk through diagrams together, use compact text and contextual Requirement
+   links, and maintain the required root `README.md` as current product intent.
+   Distinguish contracts, guarantees, mechanisms, and suspected defects; resolve
+   consequential interpretations without promoting incidental observations.
+6. **Run the source-informed fidelity and relevance review.** Challenge omitted
+   behavior and unnecessary constraints equally. Each finding must identify the
+   affected contract or guarantee, grounding, and concrete consequence. Different
+   observable results alone are insufficient within delegated freedom. If an
+   ambiguity comes from an unjustified added obligation, challenge that obligation
+   before inventing more precision. Apply the [materiality gate](references/coverage.md#materiality-gate-for-findings-and-completion).
+7. **Reconcile the handoff for material coverage.** Check the matrix against actual
+   files: required workflows, security guarantees, interfaces, durable-state
+   compatibility, and accepted Decisions. Classify remaining observations and
+   confirm the shared dependency audit before freezing the handoff. Review narrative
+   flow from the entry page directly in Markdown; this is not browser appearance QA.
+   Where useful, recommend specification validation, reference checks, and stable
+   payload examples through existing project check commands or CI; integrate within
+   the agreed scope. These checks establish artifact consistency, not intended
+   behavior, source fidelity, or completeness.
+8. **Run the independent reconstruction completion gate.** After reconciling the
    draft, perform the [mandatory fresh-context check](references/coverage.md#mandatory-independent-reconstruction-check).
-   Do not claim reconstruction sufficiency until it has run and its material
-   findings are resolved. If it cannot run, report **reviewed specification
-   candidate**, identify the missing check, and keep the gate visibly unmet.
-   Author self-review or passing structural checks cannot substitute for it.
+   It tests whether another implementer can understand and reconstruct the specified
+   behavior; its PASS does not establish source fidelity or justify every constraint.
+   Do not claim reconstruction sufficiency until both reviews have run and their
+   material findings are resolved. If the independent check cannot run, report
+   **reviewed specification candidate**, identify the missing check, and keep the
+   gate visibly unmet. Author self-review or structural checks cannot substitute.
 
 ## Interaction and authority
 

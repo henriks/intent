@@ -22,8 +22,11 @@ interface or ask the user to supply all its mechanics.
    clients, and controlled runs. Include missing fields, nulls, invalid types,
    unknown properties, boundary values, errors, and different roles where relevant.
    An example demonstrates one accepted or emitted shape, not all allowed shapes.
-4. **Draft the supported shape and behavior.** State evidence-backed fields,
-   operations, responses, and constraints directly. Keep inferred constraints and
+4. **Draft the supported shape and behavior.** Apply the relevance gate before
+   making fields, parser quirks, formatting, or diagnostic precision binding.
+   Identify the public contract, security/data dependency, consumer, or user Decision
+   behind each consequential constraint. Source observation alone is insufficient.
+   Keep inferred constraints and
    material unknowns in the discovery record and interview. Do not infer that a
    field is required because it appears in every sample, that observed strings
    exhaust an enum, or that unseen properties must be rejected.
@@ -31,7 +34,7 @@ interface or ask the user to supply all its mechanics.
    ignores extra input fields but the existing schema rejects them; which contract
    should the replacement preserve? Bring findings and concrete alternatives,
    rather than asking the user to reverse-engineer handlers. Clear facts can be
-   drafted without seeking approval for each field.
+   drafted within an established relevant contract without seeking approval for each field.
 6. **Reconcile the complete boundary.** Include success and failure behavior,
    authentication and authorization expectations, omitted versus null values,
    defaults, normalization, ordering, pagination, versions, and compatibility

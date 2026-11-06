@@ -12,12 +12,12 @@ investigation record outside the entity root. Start with the known evidence and
 explicit gaps; extend it during analysis and the interview rather than waiting
 for the whole application to be understood. Reuse an existing coverage record.
 
-For each operation, record inputs, outputs, errors, state effects, ordering,
+For each relevant operation, record inputs, outputs, errors, state effects, ordering,
 retries, concurrency, and configuration dependencies. Mark a facet as unknown or
 inapplicable with a reason instead of silently leaving it out. Distinguish
-omitted, null, empty, malformed, unknown, and duplicate values wherever the
-implementation distinguishes them. Include permissive parsing and normalization
-behavior as well as rejection rules.
+omitted, null, empty, malformed, unknown, and duplicate values where relevant to
+the agreed boundary. Investigate permissive parsing and normalization as well as
+rejection rules; apply the relevance gate before making observed quirks binding.
 
 Use a row per consequential distinction or related set of cases, with enough
 context to identify different outcomes. This compact layout is a starting point;
@@ -26,14 +26,14 @@ equivalent records are fine:
 | Operation / case | Observed outcome and evidence | Role / evidence status | Disposition and decision | Target entity / contract and review status |
 | --- | --- | --- | --- | --- |
 
-Use the discovery reference's roles and evidence statuses. Each discovered
-distinction must be preserved in the target, intentionally changed by a recorded
-decision, or explicitly excluded with a reason. An exclusion that reduces the
-agreed compatibility boundary needs a scope decision; an irrelevant mechanism
-can be excluded with an explanation of why it constrains no required outcome.
-Keep pending interpretations visibly open until resolved. Deliberately delegated
-choices identify their decision and the constraints every outcome must preserve.
-Do not drop distinctions merely to shorten the specification.
+Use the discovery reference's roles, evidence statuses, and relevance gate. For
+each material distinction, record its grounding and preserve it, intentionally
+change it by a recorded Decision, or explicitly exclude it with a reason. Reducing
+the agreed compatibility boundary requires a scope decision. Incidental observations
+can remain investigation evidence without becoming obligations. Uncertain effects
+on an in-scope guarantee remain open for investigation. Delegated choices identify
+the constraints every outcome must preserve. Do not drop relevant distinctions
+merely to shorten the specification or require incidental ones merely for fidelity.
 
 Link rows to authoritative entity IDs and contract locations, rather than copying
 normative obligations into the record. Track each discovered public surface and
@@ -131,9 +131,40 @@ policies or regulatory obligations absent from the request and evidence.
 Do not manufacture numerical targets where none are established. Surface material
 uncertainty and resolve it through the interview or an explicit scope decision.
 
+## Materiality gate for findings and completion
+
+Assess findings before treating them as blockers or reopening a handoff. Identify:
+
+- The affected contract, guarantee, durable-state dependency, consumer, or actual
+  user Decision, with its spec location and grounding.
+- A reachable input or action sequence and the concrete consequence of the gap.
+- Why that consequence falls outside deliberately delegated implementation freedom.
+
+Missing authorization-result fields, altered access decisions, or incompatible
+durable data can block required behavior. Different log counters or diagnostic
+wording do not block reconstruction without an established dependency or Decision.
+Two implementations producing different observable results is insufficient alone.
+
+A source-isolated reader may correctly flag ambiguity in an unnecessarily strict
+written rule. The author must recheck that rule's relevance before adding precision.
+Remove or relax unsupported agent-added obligations; reconcile changes to accepted
+contracts and user Decisions with the user. Do not silently discard uncertain
+security or data effects as incidental.
+
+Completion requires sufficiently specified required workflows, security guarantees,
+interfaces, durable-state compatibility, and accepted Decisions, with both review
+gates satisfied. Classify remaining observations explicitly in the investigation
+record. A new incidental difference triggers relevance assessment; only a material
+gap or change reopens the affected scope and its reconstruction check.
+
 ## Review rounds
 
 Review each coherent draft, then review complete flows and the combined scope.
+The source-informed review checks fidelity to relevant behavior and challenges
+unnecessary constraints as actively as omissions. The source-isolated check tests
+whether another implementer can understand and reconstruct the written intent.
+A reader's PASS proves neither source fidelity nor the relevance of each obligation;
+record these review conclusions separately.
 Use successive rounds to challenge the current artifacts from different angles:
 source and contract evidence against the specs, reconstruction from the specs
 alone, and counterexamples involving failures, boundaries, and competing actions.
@@ -150,9 +181,10 @@ There is no fixed number of sufficient rounds. Before declaring completion, run
 a fresh review against the revised artifacts covering the whole agreed scope.
 It must yield no new material discrepancies, and previous findings must be
 resolved or explicitly delegated or excluded within the agreed boundary. Apply
-the reconstruction test below as part of that review. If new findings appear,
-continue the cycle. If user input or evidence remains unavailable, preserve and
-report the gap rather than treating repeated reviews as a substitute for it.
+the reconstruction test below as part of that review. Triage new findings through
+the materiality gate before continuing the cycle. If user input or evidence remains
+unavailable, preserve and report the gap rather than treating repeated reviews as
+a substitute for it.
 
 ## Mandatory independent reconstruction check
 
@@ -177,8 +209,10 @@ satisfy the gate.
    building or executing a replacement remains an explicit scope extension.
 4. **Compare independently derived behavior.** The source-aware author compares
    the returned reconstruction with the agreed intent and compatibility evidence,
-   including attached Decisions and accepted limits. Investigate discrepancies,
-   interview the user about material choices, and correct the authoritative files.
+   including attached Decisions and accepted limits. Apply the materiality gate:
+   a written ambiguity may expose an unjustified obligation rather than a missing
+   implementation constraint. Investigate material discrepancies, interview the
+   user about consequential choices, and correct the authoritative files.
    After material corrections, repeat the affected exercise in a fresh context
    against the revised artifacts.
 5. **Record the evidence.** In the existing investigation record, keep the artifact
@@ -224,6 +258,8 @@ flows. For the agreed scope:
    formatting, log messages, internal retry counts, or storage quirks unless their
    compatibility significance is established. Do not generalize a narrow security
    invariant into a stronger concurrency guarantee without a decision.
+   Source-informed review has challenged the relevance of added obligations;
+   remaining incidental observations are classified without constraining the replacement.
 8. The mandatory independent reconstruction check has run, its evidence is
    recorded, and its material findings are resolved against the current artifacts.
 

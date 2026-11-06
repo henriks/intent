@@ -25,6 +25,10 @@ application characterize the exercised behavior. Neither establishes all behavio
 
 ## Make artifacts reproducible
 
+- Prefer the project's existing check command and CI for useful specification
+  validation, reference checks, and stable payload examples; integrate within the
+  agreed scope. These checks establish artifact consistency, not source fidelity,
+  intended behavior, or completeness. They do not replace either review gate.
 - Declare the runtime and dependencies. A documented command should work without
   selecting an undocumented interpreter or inheriting an author's environment.
 - Keep generators and their inputs in the repository, or use small maintained case
