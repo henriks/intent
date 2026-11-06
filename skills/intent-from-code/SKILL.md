@@ -61,6 +61,9 @@ observations remain useful discovery tools.
    local rules, global invariants, compositions, and environmental assumptions.
    Establish object kinds, creation paths, and permitted transitions before
    proposing counterexamples; use reachable states and in-scope action sequences.
+   Record consequential selected approaches as Decisions with `addresses` links
+   to Requirements. Capture accepted limits and rationale without inventing a
+   separate classification for compromises or claiming satisfaction.
    Sketch nontrivial interactions and lifecycles for discussion. Use the source as
    evidence without copying its component decomposition.
 4. **Interview and draft incrementally.** Discuss a coherent behavior or interaction
@@ -116,16 +119,18 @@ observations remain useful discovery tools.
 - A required `README.md` at the specification root: a compact narrative entry page
   with capability links and an overview diagram where useful. It is plain Markdown,
   without entity metadata. Review the specification starting from this page.
-- Capability, Requirement, and Assumption files under the agreed specification
+- Capability, Requirement, Assumption, and Decision files under the agreed specification
   root, normally in `specs/capabilities/`, `specs/requirements/`, and
-  `specs/assumptions/`, following the shared filename guidance. Use these type
+  `specs/assumptions/`, and `specs/decisions/`, following the shared filename guidance. Use these type
   folders by default rather than placing every entity at the root.
 - Native interface-contract files or small explicitly labelled schema blocks,
   referenced by their governing Requirements, where the interface warrants them.
-- A compact compatibility matrix, coverage, and decision record outside that root;
+- A compact compatibility matrix, coverage, and investigation record outside that root;
   reuse an existing investigation record where available. Keep implementation
   evidence there, rather than making source paths necessary to understand the
   normative specification.
+  Accepted choices live in Decision entities when they need an authoritative home;
+  discovery notes retain their evidence and interview history.
 - A final account of scope covered, external contracts, intentional differences,
   unresolved gaps or delegated choices, and checks performed. Distinguish document
   review, observations of the existing application, and independent reconstruction

@@ -41,6 +41,8 @@ specs/
     invitation-admission.md
   assumptions/
     authenticated-identity.md
+  decisions/
+    replay-log-limit.md
   contracts/
     invitation.schema.json
 ```
@@ -73,16 +75,17 @@ Accepting an invitation grants membership in its target project through
 [Membership's Grant action](../capabilities/membership.md#grant).
 ```
 
-The example is schematic: all referenced entities must also exist. There are three
+The example is schematic: all referenced entities must also exist. There are four
 entity types:
 
 | Type | Describes |
 | --- | --- |
 | `capability` | A coherent activity through its purpose, abstract state, and actions |
-| `requirement` | An intended outcome, constraint, or chosen policy |
+| `requirement` | An intended outcome, constraint, or invariant |
 | `assumption` | A condition relied upon about the environment |
+| `decision` | A chosen approach to addressing one or more Requirements |
 
-Four optional relationship fields accept lists of IDs:
+Five relationship fields accept lists of IDs:
 
 | Field | Source type | Target type |
 | --- | --- | --- |
@@ -90,6 +93,10 @@ Four optional relationship fields accept lists of IDs:
 | `specifies` | requirement | capability |
 | `refines` | requirement | requirement |
 | `assumes` | requirement | assumption |
+| `addresses` | decision | requirement |
+
+Each Decision must have at least one `addresses` target. Other relationship lists
+can be omitted. `addresses` records the connection, not proof of fulfillment.
 
 IDs and titles must be nonempty strings. Quote numeric or boolean-looking strings;
 the tool does not coerce them. IDs cannot contain whitespace. Unknown fields,
@@ -100,6 +107,34 @@ conventions rather than a second structured specification language.
 
 IDs are authoritative. Files can be renamed independently of their IDs, provided
 Markdown links to them are updated. Folders do not imply semantic relationships.
+
+### Decisions
+
+A Decision records a chosen approach, rationale, and relevant limits in Markdown.
+It may address several Requirements and need not generate further Requirements.
+Accepted trade-offs belong in its body, without additional decision categories or
+satisfaction relationships. For example (the target Requirement must exist):
+
+```markdown
+---
+id: DEC-replay-log-limit
+type: decision
+title: Retain at most 512 replay records
+addresses: [REQ-replay-prevention]
+---
+
+## Choice
+
+Retain at most 512 records in the message replay prevention log.
+
+## Rationale and limits
+
+Bounded storage is an accepted trade-off; protection is limited by retained history.
+```
+
+List them with `intent list --type decision`, read one with `intent get ID`, or
+find a Requirement's Decisions with `intent backlinks ID --relation addresses`.
+Queries and validation do not judge whether the selected trade-off is good enough.
 
 ### Specification entry point
 
@@ -231,7 +266,7 @@ For example, a successful validation response can be:
 ```text
 Root: /project/specs
 Scope: validate
-Valid: 13 entities, 28 edges, 0 schema sources (13/13 entity files loaded)
+Valid: 14 entities, 31 edges, 0 schema sources (14/14 entity files loaded)
 Checked: metadata, typed relationships, local links, entry page links, JSON Schema declarations
 Unchecked: prose consistency, application $ref, payloads, OpenAPI
 ```
@@ -305,10 +340,11 @@ port, or `--port 0` for an available one. Stop it with Ctrl-C. Startup failures 
 to stderr with exit code 2. `--json` and `--pretty` are inspection output options
 and are rejected by `serve`.
 
-The sidebar groups hierarchy roots into **Capabilities**, **Requirements**, and
-**Assumptions**, in that order. Capability roots have no resolved `part_of`
-parent; Requirement roots have no resolved `refines` parent; all Assumptions are
-roots. Roots sort by title, then ID and source path. Empty sections remain
+The sidebar groups hierarchy roots into **Capabilities**, **Requirements**,
+**Assumptions**, and **Decisions**, in that order. Capability roots have no resolved
+`part_of` parent; Requirement roots have no resolved `refines` parent; all
+Assumptions and Decisions are roots. `addresses` does not imply containment.
+Roots sort by title, then ID and source path. Empty sections remain
 visible. Expand entries to follow composition children and refinements. Shared
 children may appear under several parents; a branch return is a `↩` backreference.
 Invalid hierarchies and duplicate IDs do not hide loaded entities: unreachable

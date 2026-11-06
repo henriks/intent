@@ -4,7 +4,7 @@
 
 Use `specs/` for a new specification, or follow the project's agreed existing root.
 Place one Markdown file per entity in a shallow folder for its type:
-`capabilities/`, `requirements/`, or `assumptions/`. Keep native interface files
+`capabilities/`, `requirements/`, `assumptions/`, or `decisions/`. Keep native interface files
 in `contracts/` unless an established shared contract location is more useful.
 Prefer descriptive lowercase filenames with hyphens where needed, such as
 `membership.md` or `invitation-admission.md`.
@@ -23,6 +23,8 @@ specs/
     invitation-admission.md
   assumptions/
     authenticated-identity.md
+  decisions/
+    replay-log-limit.md
   contracts/
     invitation.schema.json
 ```
@@ -41,10 +43,11 @@ it. The CLI discovers `specs/` automatically; see the [CLI guide](cli.md) for
 selecting another root with `--root` or `INTENT_ROOT`.
 
 Required fields are `id`, `type`, and `title`. Only these optional relationship
-fields are supported: `part_of`, `specifies`, `refines`, `assumes`. Their values
+fields are supported: `part_of`, `specifies`, `refines`, `assumes`, `addresses`. Their values
 are lists of target IDs, including `[]` for an empty list. Omission means empty.
 Do not use null or a scalar where a list is expected. IDs and titles are nonempty
 strings; IDs contain no whitespace. Quote numeric or boolean-looking strings.
+A Decision must have at least one `addresses` target, each a Requirement.
 
 Do not add front matter fields such as `status`, `confidence`, `evidence`, or
 `verified_by`: the current schema rejects unknown fields. Place relevant context,
@@ -67,7 +70,7 @@ Keep detailed obligations in their owning entities and link to them. Maintain th
 entry page as the model evolves; review the reading path from it before finishing.
 It has no typed relationships and does not replace a top-level Capability.
 
-Use readable IDs, commonly `CAP-...`, `REQ-...`, and `ASM-...`; the explicit type,
+Use readable IDs, commonly `CAP-...`, `REQ-...`, `ASM-...`, and `DEC-...`; the explicit type,
 not the prefix, determines meaning. Folders provide browsing locality only.
 
 ## Entities
@@ -75,8 +78,9 @@ not the prefix, determines meaning. Folders provide browsing locality only.
 | Type | Responsibility | Useful body sections |
 | --- | --- | --- |
 | `capability` | A coherent activity with a purpose and an abstract behavioral model | Purpose, State, Actions; a short Example where helpful |
-| `requirement` | An intended outcome, constraint, invariant, or selected policy | Statement, Rationale; relevant interface contract or open questions |
+| `requirement` | An intended outcome, constraint, or invariant | Statement, Rationale; relevant interface contract or open questions |
 | `assumption` | A condition relied upon about the surrounding environment | Statement, Basis, Limits |
+| `decision` | A chosen approach to addressing one or more Requirements | Choice, Rationale, Limits |
 
 A capability is a state-machine description in the broad sense. State can contain
 sets, relationships, identities, quantities, and time-related facts; it need not be
@@ -84,8 +88,9 @@ a small diagram of named lifecycle states. It includes the model needed to
 explain its actions. Shared terms can be defined there and linked elsewhere.
 There is no separate domain-term entity in the initial ontology.
 
-Goals and invariants are Requirements at different scopes. Decisions explain the
-selected behavior alongside it. Scenarios are examples rather than peer entities.
+Goals and invariants are Requirements at different scopes. Decisions have their
+own identities and explain chosen approaches, including accepted limits and
+trade-offs. They need not produce further Requirements. Scenarios remain examples.
 Do not expand the ontology simply to classify more prose.
 
 ## Relationships
@@ -98,8 +103,9 @@ Write only the source-to-target direction. Backlinks are derived.
 | Requirement | `specifies` | Capability | Source states an obligation governing target |
 | Requirement | `refines` | Requirement | Source makes part or all of target's obligation more precise |
 | Requirement | `assumes` | Assumption | Fulfilling source relies on target being true |
+| Decision | `addresses` | Requirement | Source records a chosen approach to target |
 
-All four permit multiple targets. `part_of` and `refines` must be acyclic. Duplicate
+All five permit multiple targets. `part_of` and `refines` must be acyclic. Duplicate
 and self relationships are invalid. Multiple parents can represent shared activity.
 Containment does not import state or automatically apply a parent's requirements
 to its children; identify the governed capabilities explicitly.
@@ -113,6 +119,39 @@ not as additional binding refinements.
 `specifies` identifies scope, not fulfillment. A requirement can specify several
 capabilities to describe their interaction. The prose states the trigger,
 conditions, and consequences; the links do not imply sequencing or atomicity.
+
+## Decisions
+
+Give consequential chosen approaches their own Decision file, linked by
+`addresses` to one or more Requirements. Read Requirements alongside their attached
+Decisions. Keep the choice, rationale, and relevant limits compact. An accepted
+limit may be considered good enough without fully meeting the original aspiration;
+explain it openly. `addresses` does not prove fulfillment. No extra categories,
+satisfaction relationships, or status fields are needed.
+
+For example, `specs/decisions/replay-log-limit.md`:
+
+```markdown
+---
+id: DEC-replay-log-limit
+type: decision
+title: Retain at most 512 replay records
+addresses: [REQ-replay-prevention]
+---
+
+## Choice
+
+Retain a maximum of 512 records in the message replay prevention log.
+
+## Rationale and limits
+
+Bounded storage is an accepted trade-off for this application. Protection is
+limited by the retained history; this does not promise indefinite replay memory.
+```
+
+The Requirement must exist. Use actual agreed rationale; do not invent acceptable
+risk or promote every implementation detail to a Decision. Ordinary prose links
+can introduce Decisions from Requirements or capabilities.
 
 ## Ordinary references
 
@@ -220,7 +259,8 @@ explanation in an overview, diagram caption, and rule.
    revision, rationale, refinement, assumptions, or cross-capability scope. Link
    instead of duplicating obligations. Do not make every action or sentence a node.
 9. **Distinguish decisions, gaps, and freedom.** Explain significant policy
-   choices and alternatives. Mark unresolved questions explicitly. When a choice
+   choices in Decisions addressing Requirements; keep alternatives in their
+   rationale. Mark unresolved questions explicitly. When a choice
    is deliberately left to the implementer, state the conditions all choices must
    preserve. Silence does not make a product decision optional.
 10. **Reconcile the current specification.** Read relevant incoming and outgoing
@@ -234,7 +274,7 @@ explanation in an overview, diagram caption, and rule.
 Describe behavior with domain language and externally observable effects. Keep
 frameworks, class names, handler decomposition, database tables, query plans,
 queues, and algorithms out of normative statements unless the user has made a
-particular choice part of the compatibility boundary.
+particular choice part of the compatibility boundary or an accepted Decision.
 
 For example, replace "the handler uses an UPSERT into project_members" with
 "granting membership twice leaves exactly one membership for that person and

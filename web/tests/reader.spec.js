@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 test('the narrative entry page opens first and links into the graph without becoming an entity', async ({ page, request }) => {
   const graph = await (await request.get('/api/graph')).json();
-  expect(graph.entities).toHaveLength(7);
+  expect(graph.entities).toHaveLength(8);
   expect(graph.entry_point).toBeTruthy();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Working together', exact: true })).toHaveCount(1);
@@ -44,6 +44,25 @@ async function openInvitations(page) {
   await page.locator('#navigation').getByRole('link', { name: /Invitations/ }).click();
   await expect(page.getByRole('heading', { name: 'Invitations', exact: true })).toBeVisible();
 }
+
+test('Decisions are roots with badges, searchable bodies, and links to and from Requirements', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#navigation').getByRole('heading', { name: /Decisions/ })).toBeVisible();
+  const decision = page.locator('#navigation').getByRole('link', { name: /Use a seven day invitation window/ });
+  await expect(decision.locator('.type-badge')).toHaveText('D');
+  await decision.click();
+  await expect(page.getByRole('heading', { name: 'Use a seven day invitation window', exact: true })).toBeVisible();
+  const addresses = page.locator('.connections').filter({ has: page.getByRole('heading', { name: 'Addresses', exact: true }) });
+  await expect(addresses.getByRole('link')).toHaveCount(2);
+  await addresses.getByRole('link', { name: /Invitation expiry/ }).click();
+  await expect(page.getByRole('heading', { name: 'Invitation expiry', exact: true })).toBeVisible();
+  const decisions = page.locator('.connections').filter({ has: page.getByRole('heading', { name: 'Decisions', exact: true }) });
+  await decisions.getByRole('link', { name: /Use a seven day invitation window/ }).click();
+  await expect(page).toHaveURL(/id=DEC-invitation-window/);
+  await page.getByRole('searchbox').fill('stale invitations');
+  await expect(page.locator('#navigation .search-result')).toHaveCount(1);
+  await expect(page.locator('#navigation .search-result')).toContainText('Use a seven day invitation window');
+});
 
 test('roots are grouped by type, the hierarchy expands, and relationships and files are navigable', async ({ page }) => {
   await openInvitations(page);

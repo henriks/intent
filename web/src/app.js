@@ -21,7 +21,7 @@ function element(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-function badge(type) { return element('span', `type-badge ${type}`, ({ capability: 'C', requirement: 'R', assumption: 'A' })[type] || 'F'); }
+function badge(type) { return element('span', `type-badge ${type}`, ({ capability: 'C', requirement: 'R', assumption: 'A', decision: 'D' })[type] || 'F'); }
 function plural(number, word) { return `${number} ${word}${number === 1 ? '' : 's'}`; }
 function name(key) { const item = entities.get(key) || files.get(key); return key === graph.entry_point ? 'Introduction' : item?.title || item?.name || 'Unresolved reference'; }
 function routeFor(key, section = '') {
@@ -371,6 +371,7 @@ async function enhanceMarkdown(article, item) {
 const relationLabels = {
   'part_of:in': 'Parts', 'part_of:out': 'Part of', 'specifies:in': 'Requirements', 'specifies:out': 'Applies to',
   'refines:in': 'Refinements', 'refines:out': 'Refines', 'assumes:out': 'Assumptions', 'assumes:in': 'Relied on by',
+  'addresses:out': 'Addresses', 'addresses:in': 'Decisions',
   'reference:out': 'References', 'reference:in': 'Mentioned by',
 };
 function drawRelationships(aside, key) {

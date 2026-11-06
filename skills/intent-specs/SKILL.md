@@ -1,6 +1,6 @@
 ---
 name: intent-specs
-description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as capabilities, requirements, and assumptions. Use when working with these specification files, normally in specs/, or specifying software behavior in this format, including selective use of the read-only intent CLI.
+description: Authors, revises, reviews, and navigates Intent v2 specifications expressed as capabilities, requirements, assumptions, and decisions. Use when working with these specification files, normally in specs/, or specifying software behavior in this format, including selective use of the read-only intent CLI.
 ---
 
 # Intent specifications
@@ -34,10 +34,12 @@ to match accidental behavior.
    user needs no extra confirmation.
 3. Describe capabilities through purpose, abstract state, and actions. Express
    independently addressable obligations as Requirements and environmental
-   reliance as Assumptions. Keep interaction obligations explicit. Link governing
+   reliance as Assumptions. Record consequential chosen approaches as Decisions
+   addressing Requirements, with rationale and limits in the body. Keep interaction
+   obligations explicit. Link governing
    Requirements from capability prose. Use focused diagrams for nontrivial behavior.
 4. Place new entities in the shared guide's type folders (`capabilities/`,
-   `requirements/`, `assumptions/`) under the specification root. Edit the smallest
+   `requirements/`, `assumptions/`, `decisions/`) under the specification root. Edit the smallest
    coherent set of text files, including affected links,
    refinements, assumptions, and rationale. Keep the current system consistent;
    Git records the sequence of changes. Create or maintain the root `README.md`
@@ -52,13 +54,14 @@ to match accidental behavior.
 
 ## Essential boundaries
 
-- Use the three v2 entity types and four typed relationships. Do not introduce
+- Use the four v2 entity types and five typed relationships. Do not introduce
   Feature, Concept, Scenario, Note, or Invariant artifacts from the v1 tooling.
 - Files are authoritative; the graph is derived. The CLI is read-only. Do not
   invent mutation commands or require an editing API.
 - Specify behavior and externally relevant constraints. Internal modules,
-  frameworks, database layouts, and algorithms are choices unless an explicit
-  compatibility or product requirement makes one part of the contract.
+  frameworks, database layouts, and algorithms remain open unless an explicit
+  compatibility requirement or accepted Decision selects one. Do not turn
+  incidental implementation observations into Decisions automatically.
 - Preserve exact interface details when clients depend on them. Abstraction is
   not permission to omit command syntax, message fields, errors, or file formats.
 - Examples explain and challenge the model. General obligations belong in the

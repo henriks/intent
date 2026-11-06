@@ -94,7 +94,7 @@ fn graph_roots_relationships_and_full_text_search_are_available_without_schema_v
                 .iter()
                 .map(|section| section["roots"].as_array().unwrap().len())
                 .collect::<Vec<_>>(),
-            [1, 1, 1]
+            [1, 1, 1, 0]
         );
         assert_eq!(graph["complete"], true);
         assert_eq!(graph["coverage"]["json_schemas_checked"], false);

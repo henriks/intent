@@ -16,6 +16,10 @@ path indexes, and load findings. Each entity has a stable ID, type, title, typed
 relationship lists, and an optional original body. Bodies are loaded only when
 needed by the operation. There is no persistent index.
 
+Entity types are capability, requirement, assumption, and decision. A Decision
+records a chosen approach, rationale, and relevant limits. It uses `addresses`
+to link to one or more Requirements. Its body remains ordinary Markdown.
+
 ## Actions
 
 ### Discover

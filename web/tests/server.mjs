@@ -63,6 +63,7 @@ entity('requirements/admission.md', 'REQ-admission', 'requirement', 'Invitation 
 entity('requirements/expiry.md', 'REQ-expiry', 'requirement', 'Invitation expiry', 'refines: [REQ-admission]\n', '## Statement\n\nExpired invitations cannot be accepted.\n');
 entity('requirements/diagram.md', 'REQ-diagram', 'requirement', 'Diagram draft', 'specifies: [CAP-unwritten, CAP-deferred]\n', '## Open question\n\nThe diagram is an unfinished draft.\n\n```mermaid\nnot-a-real-diagram\nthis cannot render\n```\n\n## Next step\n\nClarify this interaction.\n');
 entity('assumptions/identity.md', 'ASM-identity', 'assumption', 'Authenticated identity', '', '## Statement\n\nThe actor identity supplied by authentication is established.\n');
+entity('decisions/expiry.md', 'DEC-invitation-window', 'decision', 'Use a seven day invitation window', 'addresses: [REQ-expiry, REQ-admission]\n', '## Choice\n\nExpire invitations after seven days.\n\n## Rationale and limits\n\nThis is the selected balance between convenience and stale invitations.\n');
 file('contracts/invitation.schema.json', JSON.stringify({ $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object', properties: { recipient: { type: 'string' }, workspace: { type: 'string' } }, required: ['recipient', 'workspace'] }, null, 2));
 file('contracts/openapi.yaml', "openapi: 3.1.0\ninfo:\n  title: Workspace API\n  version: '1'\npaths: {}\n");
 

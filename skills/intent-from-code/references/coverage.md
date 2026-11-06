@@ -182,6 +182,9 @@ flows. For the agreed scope:
    Record which contract checks were actually performed.
 4. Observed behavior, intentional deviations, and deliberate implementation freedom
    have been resolved into a coherent target with actual user participation.
+   Consequential chosen approaches have Decision files addressing Requirements;
+   their rationale and accepted limits are explicit, and observations alone have
+   not been promoted into binding choices.
 5. Material conflicts and questions are resolved, delegated with constraints, or
    explicitly outside the agreed scope. Unknown behavior is not silently excluded.
 6. Typed relationships and ordinary links are structurally checked where a compatible

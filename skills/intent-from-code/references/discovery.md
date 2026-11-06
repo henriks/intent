@@ -105,6 +105,13 @@ tests are evidence, not a substitute for explaining the behavior they exercise.
 
 ## Conduct the interview around concrete choices
 
+Capture consequential chosen approaches in Decision files under `decisions/`,
+using `addresses` to attach them to Requirements. For example, a selected replay
+log limit belongs in a Decision with its actual rationale and accepted limits.
+No special compromise relationship is needed. Keep raw observations and interview
+history in the investigation record; do not turn every clarification or internal
+mechanism into a Decision or force it to generate additional Requirements.
+
 Present a concise behavioral finding, explain the consequential uncertainty, and
 ask a focused question. For example:
 

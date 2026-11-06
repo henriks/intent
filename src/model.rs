@@ -7,6 +7,7 @@ pub enum EntityType {
     Capability,
     Requirement,
     Assumption,
+    Decision,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
@@ -17,11 +18,18 @@ pub enum Relation {
     Specifies,
     Refines,
     Assumes,
+    Addresses,
     Reference,
 }
 
 impl Relation {
-    pub const TYPED: [Self; 4] = [Self::PartOf, Self::Specifies, Self::Refines, Self::Assumes];
+    pub const TYPED: [Self; 5] = [
+        Self::PartOf,
+        Self::Specifies,
+        Self::Refines,
+        Self::Assumes,
+        Self::Addresses,
+    ];
 
     pub fn field(self) -> &'static str {
         match self {
@@ -29,6 +37,7 @@ impl Relation {
             Self::Specifies => "specifies",
             Self::Refines => "refines",
             Self::Assumes => "assumes",
+            Self::Addresses => "addresses",
             Self::Reference => "reference",
         }
     }
@@ -40,6 +49,7 @@ impl Relation {
             Self::Specifies => Some((Requirement, Capability)),
             Self::Refines => Some((Requirement, Requirement)),
             Self::Assumes => Some((Requirement, Assumption)),
+            Self::Addresses => Some((Decision, Requirement)),
             Self::Reference => None,
         }
     }
@@ -60,6 +70,8 @@ pub struct Metadata {
     pub refines: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
 }
 
 impl Metadata {
@@ -69,6 +81,7 @@ impl Metadata {
             Relation::Specifies => &self.specifies,
             Relation::Refines => &self.refines,
             Relation::Assumes => &self.assumes,
+            Relation::Addresses => &self.addresses,
             Relation::Reference => &[],
         }
     }

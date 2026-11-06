@@ -33,6 +33,11 @@ intent --root specs get CAP-invitations
 intent --root specs backlinks CAP-invitations --relation specifies
 intent --root specs refs REQ-admission --relation assumes
 
+# Which chosen approaches address a requirement?
+intent --root specs list --type decision
+intent --root specs backlinks REQ-replay-prevention --relation addresses
+intent --root specs refs DEC-replay-log-limit --relation addresses
+
 # Prose references and typed edges together, including incoming mentions.
 intent --root specs refs CAP-invitations
 intent --root specs backlinks CAP-invitations
@@ -49,7 +54,7 @@ intent --root specs validate
 ```
 
 Relationship filters can be repeated or comma-separated. Names are `part_of`,
-`specifies`, `refines`, `assumes`, and `reference`. With no filter, edge queries
+`specifies`, `refines`, `assumes`, `addresses`, and `reference`. With no filter, edge queries
 include all kinds. IDs must match exactly. Do not resolve an ambiguous ID by
 guessing which file was intended.
 
@@ -89,6 +94,11 @@ Inspection commands return Mermaid blocks as original body text. The web reader
 renders them locally with Pele and keeps source available, including on rendering
 failure. Their contents do not create graph edges, and `validate` does not check
 Mermaid syntax or diagram semantics.
+
+Decisions are readable/searchable entities with outgoing `addresses` links to
+Requirements. Each needs at least one target. The reader lists them as roots in
+its Decisions section; `addresses` is not containment or proof of satisfaction.
+Validation checks endpoints, not the trade-off's merit.
 
 `validate` also checks recognized JSON Schema contracts: `*.schema.json`,
 `*.schema.yaml`, and `*.schema.yml` under the root or linked by entities or the

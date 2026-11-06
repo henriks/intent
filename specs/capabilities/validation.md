@@ -23,6 +23,10 @@ targets, duplicate and self relationships, and cycles in the two hierarchy
 relations. Check local file links and optional fragments against the documented
 plain-heading convention. Ordinary file-reference cycles are valid.
 
+Check `addresses` from Decision to Requirement and require at least one target
+per Decision. This relation is not containment or proof of satisfaction; checking
+does not establish whether the chosen approach or accepted limits are good enough.
+
 Require the root `README.md` entry page and check its local links. It has no entity
 metadata or typed relationships; an empty page is structurally allowed.
 

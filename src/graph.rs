@@ -1,7 +1,7 @@
 use crate::{
     contracts::{self, SchemaCheck},
     markdown::{self, SchemaFormat},
-    model::{Direction, Edge, Finding, Relation, Resolution},
+    model::{Direction, Edge, EntityType, Finding, Relation, Resolution},
     store::{self, Document, LoadMode},
 };
 use percent_encoding::percent_decode_str;
@@ -109,6 +109,18 @@ impl Repository {
             }
         }
         for index in 0..self.documents.len() {
+            let document = &self.documents[index];
+            if document.metadata.kind == EntityType::Decision
+                && document.metadata.addresses.is_empty()
+            {
+                let mut finding = Finding::error(
+                    "missing_addresses",
+                    "A Decision must address at least one Requirement",
+                    document.location("addresses"),
+                );
+                finding.entity = Some(document.metadata.id.clone());
+                self.findings.push(finding);
+            }
             for relation in Relation::TYPED {
                 let targets = self.documents[index].metadata.targets(relation).to_vec();
                 let mut seen = BTreeSet::new();

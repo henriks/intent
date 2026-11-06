@@ -17,6 +17,6 @@ lookup explicitly and invite a retry.
 ## Rationale
 
 Inspection reloads files for each invocation. The web reader loads entity files
-at startup and on explicit refresh; native supporting files are read on demand
+following the [manual refresh choice](../decisions/manual-refresh.md); native supporting files are read on demand
 and may reflect more recent edits. These are not atomic multi-file snapshots.
 Callers should finish a revision before relying on its validation result.

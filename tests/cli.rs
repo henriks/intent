@@ -124,6 +124,148 @@ fn codes(response: &Value) -> Vec<&str> {
 }
 
 #[test]
+fn decisions_are_readable_searchable_and_traversable_in_both_directions_without_proving_satisfaction()
+ {
+    let project = Project::new();
+    project.entity(
+        "capabilities/replay.md",
+        "CAP-replay",
+        "capability",
+        "",
+        "Reject repeated messages.\n",
+    );
+    project.entity(
+        "requirements/replay.md",
+        "REQ-replay",
+        "requirement",
+        "specifies: [CAP-replay]\n",
+        "Prevent message replay.\n",
+    );
+    project.entity(
+        "requirements/space.md",
+        "REQ-space",
+        "requirement",
+        "specifies: [CAP-replay]\n",
+        "Keep storage bounded.\n",
+    );
+    let body = "## Choice\nRetain at most 512 records.\n\n## Rationale and limits\nThis accepts a bounded replay history.\n";
+    project.entity(
+        "decisions/replay-window.md",
+        "DEC-window",
+        "decision",
+        "addresses: [REQ-replay, REQ-space]\n",
+        body,
+    );
+    let before = tree(project.directory.path());
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 0, "{result}");
+    let (_, listed) = project.run(&["list", "--type", "decision", "--text", "512", "--body"]);
+    assert_eq!(listed["data"]["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["data"]["entities"][0]["type"], "decision");
+    assert_eq!(listed["data"]["entities"][0]["body"], body);
+    let (_, text) = project.text(&["get", "DEC-window"]);
+    assert!(text.contains("addresses: REQ-replay, REQ-space"));
+    assert!(text.ends_with(body));
+    let (_, outgoing) = project.run(&["refs", "DEC-window", "--relation", "addresses"]);
+    assert_eq!(outgoing["data"]["edges"].as_array().unwrap().len(), 2);
+    assert_eq!(outgoing["coverage"]["markdown_references_checked"], false);
+    assert!(
+        outgoing["data"]["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|edge| edge["resolution"] == "resolved")
+    );
+    let (_, incoming) = project.run(&["backlinks", "REQ-replay", "--relation", "addresses"]);
+    assert_eq!(incoming["data"]["edges"][0]["source"], "DEC-window");
+    let (_, context) = project.run(&[
+        "traverse",
+        "REQ-replay",
+        "--relation",
+        "addresses",
+        "--direction",
+        "in",
+        "--depth",
+        "1",
+    ]);
+    assert_eq!(context["data"]["entities"].as_array().unwrap().len(), 2);
+    let (_, targets) = project.run(&[
+        "traverse",
+        "DEC-window",
+        "--relation",
+        "addresses",
+        "--depth",
+        "1",
+    ]);
+    assert_eq!(targets["data"]["entities"].as_array().unwrap().len(), 3);
+    assert_eq!(before, tree(project.directory.path()));
+}
+
+#[test]
+fn decisions_require_requirement_targets_and_preserve_diagnostics_on_incomplete_graphs() {
+    let project = Project::new();
+    project.entity("cap.md", "CAP-a", "capability", "", "");
+    project.entity("rule.md", "REQ-a", "requirement", "", "");
+    project.entity("duplicate-a.md", "REQ-duplicate", "requirement", "", "");
+    project.entity("duplicate-b.md", "REQ-duplicate", "requirement", "", "");
+    project.entity(
+        "decision.md",
+        "DEC-a",
+        "decision",
+        "addresses: [REQ-a, REQ-a, CAP-a, REQ-missing, REQ-duplicate, DEC-a]\n",
+        "",
+    );
+    project.entity("empty.md", "DEC-empty", "decision", "", "");
+    project.entity(
+        "empty-list.md",
+        "DEC-empty-list",
+        "decision",
+        "addresses: []\n",
+        "",
+    );
+    project.entity(
+        "source.md",
+        "REQ-source",
+        "requirement",
+        "addresses: [REQ-a]\n",
+        "",
+    );
+    project.entity(
+        "scalar.md",
+        "DEC-scalar",
+        "decision",
+        "addresses: REQ-a\n",
+        "",
+    );
+    let (status, result) = project.run(&["validate"]);
+    assert_eq!(status, 1);
+    let findings = codes(&result);
+    for expected in [
+        "missing_addresses",
+        "target_type",
+        "source_type",
+        "unknown_target",
+        "ambiguous_target",
+        "duplicate_edge",
+        "self_relationship",
+        "schema",
+    ] {
+        assert!(findings.contains(&expected), "Missing {expected}: {result}");
+    }
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|&&code| code == "missing_addresses")
+            .count(),
+        2
+    );
+    let (status, partial) = project.run(&["list", "--type", "decision"]);
+    assert_eq!(status, 0);
+    assert_eq!(partial["complete"], false);
+    assert_eq!(partial["data"]["entities"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn entry_point_is_required_plain_markdown_with_checked_links_and_no_entity_identity() {
     let project = Project::new();
     project.entity(

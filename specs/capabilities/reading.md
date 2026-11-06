@@ -32,10 +32,11 @@ overview navigation available. If the entry page is missing, show the graph and
 the missing-file finding; if it is unreadable, show the read error and keep graph
 navigation available.
 
-Root sections are Capabilities, Requirements, and Assumptions, in that order.
+Root sections are Capabilities, Requirements, Assumptions, and Decisions, in that order.
 Capabilities without a resolved `part_of` parent and Requirements without a
-resolved `refines` parent are hierarchy roots. Assumptions are roots because they
-have no hierarchy relation. Sort each section by title, then ID and source path.
+resolved `refines` parent are hierarchy roots. Assumptions and Decisions are roots
+because they have no hierarchy relation. `addresses` connects a Decision to its
+Requirements without making it their child. Sort by title, then ID and source path.
 Start with root entities visible and collapsed. An empty section is explicit.
 
 Invalid parents, duplicate IDs, and cyclic hierarchies must not hide loaded
@@ -76,6 +77,6 @@ Browser back and forward preserve navigation. A link to a unique entity ID keeps
 working after its file moves and the graph is refreshed; duplicate IDs preserve
 separate file identities. Refresh rereads files while retaining the selected
 document when possible. Report failures while preserving the previous usable
-snapshot. External edits are picked up through explicit refresh, without a file
-watcher. Loading the reader checks graph structure and local links; full schema
+snapshot. Use [manual refresh](../decisions/manual-refresh.md) to pick up external
+edits. Loading the reader checks graph structure and local links; full schema
 meta-validation remains the responsibility of `intent validate`.
